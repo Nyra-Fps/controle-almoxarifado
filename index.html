@@ -178,10 +178,15 @@
               </div>
             </div>
 
+            <div class="form-group">
+              <label id="label-origem-destino" for="mov-origem-destino">Fornecedor / Origem *</label>
+              <input type="text" id="mov-origem-destino" placeholder="Ex: Distribuidora Central / Compra" required>
+            </div>
+
             <div class="form-row">
               <div class="form-group">
-                <label for="mov-responsavel">Responsável / Solicitante *</label>
-                <input type="text" id="mov-responsavel" placeholder="Quem retirou/entregou" required>
+                <label id="label-responsavel" for="mov-responsavel">Conferente / Entregador *</label>
+                <input type="text" id="mov-responsavel" placeholder="Quem conferiu ou entregou" required>
               </div>
               <div class="form-group">
                 <label for="mov-documento">Documento (NF / Req) *</label>
@@ -254,6 +259,7 @@
                 <th>Código</th>
                 <th>Material</th>
                 <th>Qtd.</th>
+                <th>Origem / Destino</th>
                 <th>Responsável</th>
                 <th>Documento</th>
                 <th>Registrado Por</th>
@@ -262,7 +268,7 @@
             </thead>
             <tbody id="tabela-movimentacoes">
               <tr>
-                <td colspan="9" class="empty-msg">Nenhuma movimentação registrada.</td>
+                <td colspan="10" class="empty-msg">Nenhuma movimentação registrada.</td>
               </tr>
             </tbody>
           </table>

@@ -41,6 +41,11 @@ const tabelaFuncionarios = document.getElementById('tabela-funcionarios');
 const formMaterial = document.getElementById('form-material');
 const formMovimentacao = document.getElementById('form-movimentacao');
 const selectMaterial = document.getElementById('mov-material');
+const selectTipoMov = document.getElementById('mov-tipo');
+const labelOrigemDestino = document.getElementById('label-origem-destino');
+const inputOrigemDestino = document.getElementById('mov-origem-destino');
+const labelResponsavel = document.getElementById('label-responsavel');
+const inputResponsavel = document.getElementById('mov-responsavel');
 const tabelaEstoque = document.getElementById('tabela-estoque');
 const tabelaMovimentacoes = document.getElementById('tabela-movimentacoes');
 const buscaEstoque = document.getElementById('busca-estoque');
@@ -87,6 +92,23 @@ function escaparHTML(str) {
   return div.innerHTML;
 }
 
+// Atualizar rótulos dinâmicos do formulário de movimentação (Entrada vs Saída)
+function atualizarCamposMovimentacao() {
+  if (selectTipoMov.value === 'ENTRADA') {
+    labelOrigemDestino.textContent = 'Fornecedor / Origem *';
+    inputOrigemDestino.placeholder = 'Ex: Distribuidora Central / Compra';
+    labelResponsavel.textContent = 'Conferente / Entregador *';
+    inputResponsavel.placeholder = 'Quem conferiu ou entregou';
+  } else {
+    labelOrigemDestino.textContent = 'Destinatário / Setor *';
+    inputOrigemDestino.placeholder = 'Ex: Manutenção Elétrica / Obra 02';
+    labelResponsavel.textContent = 'Solicitante / Recebedor *';
+    inputResponsavel.placeholder = 'Quem retirou o material';
+  }
+}
+
+selectTipoMov.addEventListener('change', atualizarCamposMovimentacao);
+
 // Cadastrar novo funcionário fictício (reutilizável)
 function criarFuncionario(matriculaRaw, senha, nomeRaw, cargo) {
   const matricula = matriculaRaw.trim().toUpperCase();
@@ -123,6 +145,7 @@ function sincronizarTelaAutenticacao() {
       adminFuncSection.classList.add('hidden');
     }
 
+    atualizarCamposMovimentacao();
     atualizarInterface();
   } else {
     appScreen.classList.add('hidden');
@@ -306,7 +329,7 @@ function renderizarMovimentacoes() {
   );
 
   if (filtradas.length === 0) {
-    tabelaMovimentacoes.innerHTML = '<tr><td colspan="9" class="empty-msg">Nenhuma movimentação encontrada.</td></tr>';
+    tabelaMovimentacoes.innerHTML = '<tr><td colspan="10" class="empty-msg">Nenhuma movimentação encontrada.</td></tr>';
     return;
   }
 
@@ -322,6 +345,7 @@ function renderizarMovimentacoes() {
         <td><strong>${escaparHTML(mov.codigo)}</strong></td>
         <td>${escaparHTML(mov.nomeMaterial)}</td>
         <td><strong>${mov.quantidade} ${escaparHTML(mov.unidade)}</strong></td>
+        <td>${escaparHTML(mov.origemDestino || '-')}</td>
         <td>${escaparHTML(mov.responsavel)}</td>
         <td>${escaparHTML(mov.documento)}</td>
         <td>${escaparHTML(mov.registradoPor || '-')}</td>
@@ -449,13 +473,14 @@ formMovimentacao.addEventListener('submit', (e) => {
   }
 
   const materialId = selectMaterial.value;
-  const tipo = document.getElementById('mov-tipo').value;
+  const tipo = selectTipoMov.value;
   const quantidade = parseInt(document.getElementById('mov-quantidade').value, 10);
-  const responsavel = document.getElementById('mov-responsavel').value.trim();
+  const origemDestino = inputOrigemDestino.value.trim();
+  const responsavel = inputResponsavel.value.trim();
   const documento = document.getElementById('mov-documento').value.trim();
   const obs = document.getElementById('mov-obs').value.trim();
 
-  if (!materialId || isNaN(quantidade) || quantidade <= 0 || !responsavel || !documento) {
+  if (!materialId || isNaN(quantidade) || quantidade <= 0 || !origemDestino || !responsavel || !documento) {
     mostrarMensagem('Preencha todos os campos obrigatórios da movimentação.', true);
     return;
   }
@@ -489,6 +514,7 @@ formMovimentacao.addEventListener('submit', (e) => {
     nomeMaterial: material.nome,
     unidade: material.unidade,
     quantidade,
+    origemDestino,
     responsavel,
     documento,
     registradoPor: `${usuarioLogado.nome} (${usuarioLogado.matricula})`,
@@ -499,6 +525,7 @@ formMovimentacao.addEventListener('submit', (e) => {
   salvarDados();
   atualizarInterface();
   formMovimentacao.reset();
+  atualizarCamposMovimentacao();
   mostrarMensagem(`${tipo === 'ENTRADA' ? 'Entrada' : 'Saída'} registrada com sucesso!`);
 });
 
@@ -563,7 +590,7 @@ btnCsvEstoque.addEventListener('click', () => {
 btnCsvMov.addEventListener('click', () => {
   const dataHoje = new Date().toISOString().slice(0, 10);
   const linhas = [
-    ['Data Hora', 'Tipo', 'Codigo', 'Material', 'Quantidade', 'Unidade', 'Responsavel', 'Documento', 'Registrado Por', 'Observacao']
+    ['Data Hora', 'Tipo', 'Codigo', 'Material', 'Quantidade', 'Unidade', 'Origem ou Destino', 'Responsavel', 'Documento', 'Registrado Por', 'Observacao']
   ];
 
   movimentacoes.forEach(mov => {
@@ -574,6 +601,7 @@ btnCsvMov.addEventListener('click', () => {
       mov.nomeMaterial,
       mov.quantidade,
       mov.unidade,
+      mov.origemDestino || '',
       mov.responsavel,
       mov.documento,
       mov.registradoPor || '',
