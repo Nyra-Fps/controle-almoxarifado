@@ -460,3 +460,23 @@ th {
     max-width: 100%;
   }
 }
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #modal-comprovante,
+  #modal-comprovante #conteudo-comprovante,
+  #modal-comprovante #conteudo-comprovante * {
+    visibility: visible;
+  }
+  #modal-comprovante {
+    position: fixed;
+    inset: 0;
+    background: #fff;
+    padding: 0;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

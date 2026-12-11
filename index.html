@@ -244,11 +244,14 @@
       <section class="card">
         <div class="section-header">
           <h2>Histórico de Movimentações</h2>
-          <select id="filtro-tipo-mov" class="search-input">
-            <option value="TODOS">Todas as operações</option>
-            <option value="ENTRADA">Somente Entradas</option>
-            <option value="SAIDA">Somente Saídas</option>
-          </select>
+          <div class="filters-group">
+            <select id="filtro-tipo-mov" class="search-input">
+              <option value="TODOS">Todas as operações</option>
+              <option value="ENTRADA">Somente Entradas</option>
+              <option value="SAIDA">Somente Saídas</option>
+            </select>
+            <input type="text" id="busca-mov" class="search-input" placeholder="Buscar item, NF/Req, setor ou pessoa...">
+          </div>
         </div>
         <div class="table-responsive">
           <table>
@@ -264,11 +267,12 @@
                 <th>Documento</th>
                 <th>Registrado Por</th>
                 <th>Observação</th>
+                <th>Ações</th>
               </tr>
             </thead>
             <tbody id="tabela-movimentacoes">
               <tr>
-                <td colspan="10" class="empty-msg">Nenhuma movimentação registrada.</td>
+                <td colspan="11" class="empty-msg">Nenhuma movimentação registrada.</td>
               </tr>
             </tbody>
           </table>
@@ -369,6 +373,17 @@
           <button type="submit" class="btn btn-primary">Salvar Alterações</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Modal de Comprovante de Movimentação -->
+  <div id="modal-comprovante" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="card modal-card">
+      <div id="conteudo-comprovante"></div>
+      <div class="modal-actions no-print">
+        <button type="button" id="btn-fechar-comprovante" class="btn btn-secondary">Fechar</button>
+        <button type="button" id="btn-imprimir-comprovante" class="btn btn-primary">Imprimir / Salvar PDF</button>
+      </div>
     </div>
   </div>
 

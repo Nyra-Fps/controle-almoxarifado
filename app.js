@@ -18,7 +18,6 @@ let movimentacoes = JSON.parse(localStorage.getItem(STORAGE_MOVIMENTACOES)) || [
 let funcionarios = JSON.parse(localStorage.getItem(STORAGE_FUNCIONARIOS));
 let usuarioLogado = JSON.parse(localStorage.getItem(STORAGE_SESSAO)) || null;
 
-// Garante que exista ao menos o funcionário fictício inicial
 if (!Array.isArray(funcionarios) || funcionarios.length === 0) {
   funcionarios = [FUNCIONARIO_PADRAO];
   localStorage.setItem(STORAGE_FUNCIONARIOS, JSON.stringify(funcionarios));
@@ -51,11 +50,16 @@ const tabelaMovimentacoes = document.getElementById('tabela-movimentacoes');
 const buscaEstoque = document.getElementById('busca-estoque');
 const filtroStatusEstoque = document.getElementById('filtro-status-estoque');
 const filtroTipoMov = document.getElementById('filtro-tipo-mov');
+const buscaMov = document.getElementById('busca-mov');
 
-// Referências do DOM - Modal de Edição
+// Referências do DOM - Modais
 const modalEditar = document.getElementById('modal-editar');
 const formEditarMaterial = document.getElementById('form-editar-material');
 const btnCancelarEdicao = document.getElementById('btn-cancelar-edicao');
+const modalComprovante = document.getElementById('modal-comprovante');
+const conteudoComprovante = document.getElementById('conteudo-comprovante');
+const btnFecharComprovante = document.getElementById('btn-fechar-comprovante');
+const btnImprimirComprovante = document.getElementById('btn-imprimir-comprovante');
 
 // Referências do DOM - Exportação e Backup
 const btnCsvEstoque = document.getElementById('btn-csv-estoque');
@@ -64,19 +68,16 @@ const btnExportar = document.getElementById('btn-exportar');
 const inputImportar = document.getElementById('input-importar');
 const toast = document.getElementById('toast');
 
-// Helper de permissão
 function isAdmin() {
   return usuarioLogado && usuarioLogado.cargo === 'ADMIN';
 }
 
-// Salvar dados no localStorage
 function salvarDados() {
   localStorage.setItem(STORAGE_MATERIAIS, JSON.stringify(materiais));
   localStorage.setItem(STORAGE_MOVIMENTACOES, JSON.stringify(movimentacoes));
   localStorage.setItem(STORAGE_FUNCIONARIOS, JSON.stringify(funcionarios));
 }
 
-// Exibir feedback visual (Toast)
 function mostrarMensagem(texto, isError = false) {
   toast.textContent = texto;
   toast.className = isError ? 'toast show error' : 'toast show';
@@ -85,14 +86,12 @@ function mostrarMensagem(texto, isError = false) {
   }, 3200);
 }
 
-// Escapar texto para evitar quebra de HTML
 function escaparHTML(str) {
   const div = document.createElement('div');
   div.textContent = str ?? '';
   return div.innerHTML;
 }
 
-// Atualizar rótulos dinâmicos do formulário de movimentação (Entrada vs Saída)
 function atualizarCamposMovimentacao() {
   if (selectTipoMov.value === 'ENTRADA') {
     labelOrigemDestino.textContent = 'Fornecedor / Origem *';
@@ -109,7 +108,6 @@ function atualizarCamposMovimentacao() {
 
 selectTipoMov.addEventListener('change', atualizarCamposMovimentacao);
 
-// Cadastrar novo funcionário fictício (reutilizável)
 function criarFuncionario(matriculaRaw, senha, nomeRaw, cargo) {
   const matricula = matriculaRaw.trim().toUpperCase();
   const nome = nomeRaw.trim();
@@ -132,7 +130,6 @@ function criarFuncionario(matriculaRaw, senha, nomeRaw, cargo) {
   return true;
 }
 
-// Alternar entre tela de login e sistema
 function sincronizarTelaAutenticacao() {
   if (usuarioLogado) {
     loginScreen.classList.add('hidden');
@@ -153,7 +150,6 @@ function sincronizarTelaAutenticacao() {
   }
 }
 
-// Login por matrícula e senha
 formLogin.addEventListener('submit', (e) => {
   e.preventDefault();
 
@@ -180,7 +176,6 @@ formLogin.addEventListener('submit', (e) => {
   mostrarMensagem(`Bem-vindo, ${encontrado.nome}!`);
 });
 
-// Cadastro na tela de login
 formNovoFuncLogin.addEventListener('submit', (e) => {
   e.preventDefault();
   const ok = criarFuncionario(
@@ -192,7 +187,6 @@ formNovoFuncLogin.addEventListener('submit', (e) => {
   if (ok) formNovoFuncLogin.reset();
 });
 
-// Cadastro dentro do painel ADMIN
 formNovoFuncAdmin.addEventListener('submit', (e) => {
   e.preventDefault();
   if (!isAdmin()) {
@@ -208,7 +202,6 @@ formNovoFuncAdmin.addEventListener('submit', (e) => {
   if (ok) formNovoFuncAdmin.reset();
 });
 
-// Renderizar tabela de funcionários (ADMIN)
 function renderizarFuncionarios() {
   if (!isAdmin()) return;
 
@@ -221,16 +214,15 @@ function renderizarFuncionarios() {
   `).join('');
 }
 
-// Encerrar sessão
 btnSair.addEventListener('click', () => {
   usuarioLogado = null;
   localStorage.removeItem(STORAGE_SESSAO);
   fecharModalEdicao();
+  fecharModalComprovante();
   sincronizarTelaAutenticacao();
   mostrarMensagem('Sessão encerrada.');
 });
 
-// Atualizar indicadores (KPIs)
 function atualizarKPIs() {
   const totalItens = materiais.length;
   const totalUnidades = materiais.reduce((acc, item) => acc + item.saldo, 0);
@@ -243,7 +235,6 @@ function atualizarKPIs() {
   document.getElementById('kpi-movimentacoes').textContent = totalMovs;
 }
 
-// Atualizar o <select> de materiais no formulário de movimentação
 function atualizarSelectMateriais() {
   const valorAtual = selectMaterial.value;
   selectMaterial.innerHTML = '<option value="">Selecione um material...</option>';
@@ -261,7 +252,6 @@ function atualizarSelectMateriais() {
   }
 }
 
-// Renderizar tabela de estoque
 function renderizarEstoque() {
   const termo = buscaEstoque.value.trim().toLowerCase();
   const statusFiltro = filtroStatusEstoque.value;
@@ -321,22 +311,39 @@ function renderizarEstoque() {
   }).join('');
 }
 
-// Renderizar histórico de movimentações
 function renderizarMovimentacoes() {
   const filtro = filtroTipoMov.value;
-  const filtradas = movimentacoes.filter(mov =>
-    filtro === 'TODOS' ? true : mov.tipo === filtro
-  );
+  const termo = buscaMov.value.trim().toLowerCase();
+
+  const filtradas = movimentacoes.filter(mov => {
+    const bateTipo = filtro === 'TODOS' ? true : mov.tipo === filtro;
+    const bateTexto =
+      !termo ||
+      mov.codigo.toLowerCase().includes(termo) ||
+      mov.nomeMaterial.toLowerCase().includes(termo) ||
+      (mov.origemDestino && mov.origemDestino.toLowerCase().includes(termo)) ||
+      mov.responsavel.toLowerCase().includes(termo) ||
+      mov.documento.toLowerCase().includes(termo);
+
+    return bateTipo && bateTexto;
+  });
 
   if (filtradas.length === 0) {
-    tabelaMovimentacoes.innerHTML = '<tr><td colspan="10" class="empty-msg">Nenhuma movimentação encontrada.</td></tr>';
+    tabelaMovimentacoes.innerHTML = '<tr><td colspan="11" class="empty-msg">Nenhuma movimentação encontrada.</td></tr>';
     return;
   }
+
+  const podeEstornar = isAdmin();
 
   tabelaMovimentacoes.innerHTML = filtradas.map(mov => {
     const tipoBadge = mov.tipo === 'ENTRADA'
       ? '<span class="badge badge-entrada">ENTRADA (+)</span>'
       : '<span class="badge badge-saida">SAÍDA (-)</span>';
+
+    const podeEstornarLinha = podeEstornar && !mov.estornada && !mov.ehEstorno;
+    const botaoEstornar = podeEstornarLinha
+      ? `<button type="button" class="btn btn-danger-sm" onclick="estornarMovimentacao('${mov.id}')">Estornar</button>`
+      : (mov.estornada ? `<span class="permissao-restrita">Estornada</span>` : '');
 
     return `
       <tr>
@@ -350,12 +357,17 @@ function renderizarMovimentacoes() {
         <td>${escaparHTML(mov.documento)}</td>
         <td>${escaparHTML(mov.registradoPor || '-')}</td>
         <td>${escaparHTML(mov.obs || '-')}</td>
+        <td>
+          <div class="acoes-cell">
+            <button type="button" class="btn btn-edit-sm" onclick="abrirComprovante('${mov.id}')">Recibo</button>
+            ${botaoEstornar}
+          </div>
+        </td>
       </tr>
     `;
   }).join('');
 }
 
-// Atualizar toda a tela
 function atualizarInterface() {
   atualizarKPIs();
   atualizarSelectMateriais();
@@ -364,7 +376,6 @@ function atualizarInterface() {
   renderizarFuncionarios();
 }
 
-// Cadastrar novo material
 formMaterial.addEventListener('submit', (e) => {
   e.preventDefault();
 
@@ -403,7 +414,6 @@ formMaterial.addEventListener('submit', (e) => {
   mostrarMensagem(`Material ${codigo} cadastrado com sucesso!`);
 });
 
-// Abrir modal de edição de material
 window.abrirModalEdicao = function(id) {
   const material = materiais.find(m => m.id === id);
   if (!material) return;
@@ -431,7 +441,6 @@ modalEditar.addEventListener('click', (e) => {
   }
 });
 
-// Salvar edição do material
 formEditarMaterial.addEventListener('submit', (e) => {
   e.preventDefault();
 
@@ -463,7 +472,11 @@ formEditarMaterial.addEventListener('submit', (e) => {
   mostrarMensagem(`Material ${material.codigo} atualizado!`);
 });
 
-// Registrar entrada ou saída
+function formatarDataHoraAtual() {
+  const agora = new Date();
+  return agora.toLocaleDateString('pt-BR') + ' ' + agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+
 formMovimentacao.addEventListener('submit', (e) => {
   e.preventDefault();
 
@@ -502,12 +515,9 @@ formMovimentacao.addEventListener('submit', (e) => {
     material.saldo -= quantidade;
   }
 
-  const agora = new Date();
-  const dataHora = agora.toLocaleDateString('pt-BR') + ' ' + agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-
   const novaMovimentacao = {
     id: Date.now().toString(),
-    dataHora,
+    dataHora: formatarDataHoraAtual(),
     tipo,
     materialId: material.id,
     codigo: material.codigo,
@@ -527,6 +537,107 @@ formMovimentacao.addEventListener('submit', (e) => {
   formMovimentacao.reset();
   atualizarCamposMovimentacao();
   mostrarMensagem(`${tipo === 'ENTRADA' ? 'Entrada' : 'Saída'} registrada com sucesso!`);
+});
+
+// Estornar movimentação (somente ADMIN)
+window.estornarMovimentacao = function(movId) {
+  if (!isAdmin()) {
+    mostrarMensagem('Apenas administradores podem estornar movimentações.', true);
+    return;
+  }
+
+  const mov = movimentacoes.find(m => m.id === movId);
+  if (!mov || mov.estornada || mov.ehEstorno) return;
+
+  const material = materiais.find(m => m.id === mov.materialId);
+  if (!material) {
+    mostrarMensagem('Material vinculado não existe mais no cadastro.', true);
+    return;
+  }
+
+  // Se foi ENTRADA, estornar significa subtrair do saldo atual
+  if (mov.tipo === 'ENTRADA' && material.saldo < mov.quantidade) {
+    mostrarMensagem(`Não é possível estornar: o saldo atual (${material.saldo} ${material.unidade}) é menor que a entrada original.`, true);
+    return;
+  }
+
+  if (!confirm(`Confirmar estorno da ${mov.tipo} de ${mov.quantidade} ${mov.unidade} de "${mov.nomeMaterial}" (Doc: ${mov.documento})?`)) {
+    return;
+  }
+
+  const tipoInverso = mov.tipo === 'ENTRADA' ? 'SAIDA' : 'ENTRADA';
+  if (tipoInverso === 'ENTRADA') {
+    material.saldo += mov.quantidade;
+  } else {
+    material.saldo -= mov.quantidade;
+  }
+
+  mov.estornada = true;
+
+  movimentacoes.unshift({
+    id: (Date.now() + 1).toString(),
+    dataHora: formatarDataHoraAtual(),
+    tipo: tipoInverso,
+    materialId: material.id,
+    codigo: material.codigo,
+    nomeMaterial: material.nome,
+    unidade: material.unidade,
+    quantidade: mov.quantidade,
+    origemDestino: mov.origemDestino || '-',
+    responsavel: mov.responsavel,
+    documento: `EST-${mov.documento}`,
+    registradoPor: `${usuarioLogado.nome} (${usuarioLogado.matricula})`,
+    obs: `[ESTORNO] Ref. lançamento de ${mov.dataHora}`,
+    ehEstorno: true
+  });
+
+  salvarDados();
+  atualizarInterface();
+  mostrarMensagem('Movimentação estornada e saldo ajustado!');
+};
+
+// Comprovante / Recibo imprimível
+window.abrirComprovante = function(movId) {
+  const mov = movimentacoes.find(m => m.id === movId);
+  if (!mov) return;
+
+  const tituloTipo = mov.tipo === 'ENTRADA' ? 'COMPROVANTE DE ENTRADA DE MATERIAL' : 'COMPROVANTE DE RETIRADA / SAÍDA';
+  const labelLocal = mov.tipo === 'ENTRADA' ? 'Fornecedor / Origem' : 'Destinatário / Setor';
+  const labelPessoa = mov.tipo === 'ENTRADA' ? 'Conferente / Entregador' : 'Solicitante / Recebedor';
+
+  conteudoComprovante.innerHTML = `
+    <div style="border: 1px solid #cbd5e1; padding: 20px; border-radius: 8px; font-family: sans-serif; color: #0f172a;">
+      <h2 style="margin: 0 0 4px 0; font-size: 18px; text-align: center;">${tituloTipo}</h2>
+      <p style="margin: 0 0 16px 0; text-align: center; font-size: 12px; color: #475569;">Controle de Almoxarifado • Emitido em ${escaparHTML(mov.dataHora)}</p>
+      <hr style="border: 0; border-top: 1px solid #e2e8f0; margin-bottom: 14px;">
+      <p style="margin: 6px 0;"><strong>Documento:</strong> ${escaparHTML(mov.documento)}</p>
+      <p style="margin: 6px 0;"><strong>Material:</strong> ${escaparHTML(mov.codigo)} - ${escaparHTML(mov.nomeMaterial)}</p>
+      <p style="margin: 6px 0;"><strong>Quantidade:</strong> ${mov.quantidade} ${escaparHTML(mov.unidade)}</p>
+      <p style="margin: 6px 0;"><strong>${labelLocal}:</strong> ${escaparHTML(mov.origemDestino || '-')}</p>
+      <p style="margin: 6px 0;"><strong>${labelPessoa}:</strong> ${escaparHTML(mov.responsavel)}</p>
+      <p style="margin: 6px 0;"><strong>Registrado por:</strong> ${escaparHTML(mov.registradoPor || '-')}</p>
+      <p style="margin: 6px 0;"><strong>Observação:</strong> ${escaparHTML(mov.obs || 'Nenhuma')}</p>
+      <div style="display: flex; justify-content: space-between; gap: 24px; margin-top: 42px; text-align: center; font-size: 12px;">
+        <div style="flex: 1; border-top: 1px solid #334155; padding-top: 6px;">Assinatura Almoxarifado</div>
+        <div style="flex: 1; border-top: 1px solid #334155; padding-top: 6px;">Assinatura ${escaparHTML(mov.responsavel)}</div>
+      </div>
+    </div>
+  `;
+
+  modalComprovante.classList.remove('hidden');
+};
+
+function fecharModalComprovante() {
+  modalComprovante.classList.add('hidden');
+}
+
+btnFecharComprovante.addEventListener('click', fecharModalComprovante);
+btnImprimirComprovante.addEventListener('click', () => window.print());
+
+modalComprovante.addEventListener('click', (e) => {
+  if (e.target === modalComprovante) {
+    fecharModalComprovante();
+  }
 });
 
 // Excluir material (somente ADMIN e com saldo igual a 0)
@@ -556,8 +667,8 @@ window.excluirMaterial = function(id) {
 buscaEstoque.addEventListener('input', renderizarEstoque);
 filtroStatusEstoque.addEventListener('change', renderizarEstoque);
 filtroTipoMov.addEventListener('change', renderizarMovimentacoes);
+buscaMov.addEventListener('input', renderizarMovimentacoes);
 
-// Helper para gerar arquivo CSV compatível com Excel PT-BR
 function baixarCSV(nomeArquivo, linhas) {
   const csvContent = linhas
     .map(colunas => colunas.map(valor => `"${String(valor ?? '').replace(/"/g, '""')}"`).join(';'))
@@ -613,7 +724,6 @@ btnCsvMov.addEventListener('click', () => {
   mostrarMensagem('CSV de movimentações exportado!');
 });
 
-// Exportar Backup JSON
 btnExportar.addEventListener('click', () => {
   const dados = {
     exportadoEm: new Date().toISOString(),
@@ -631,7 +741,6 @@ btnExportar.addEventListener('click', () => {
   mostrarMensagem('Backup JSON exportado!');
 });
 
-// Importar Backup JSON
 inputImportar.addEventListener('change', (e) => {
   const arquivo = e.target.files[0];
   if (!arquivo) return;
@@ -659,5 +768,4 @@ inputImportar.addEventListener('change', (e) => {
   reader.readAsText(arquivo);
 });
 
-// Inicializar tela de acordo com a sessão
 sincronizarTelaAutenticacao();
