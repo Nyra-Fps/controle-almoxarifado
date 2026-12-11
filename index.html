@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Controle de Almoxarifado</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Tela de Login -->
+  <section id="login-screen" class="login-wrapper">
+    <div class="card login-card">
+      <div class="login-header">
+        <h1>Controle de Almoxarifado</h1>
+        <p>Acesso simulado por matrícula e senha (ambiente de teste)</p>
+      </div>
+
+      <form id="form-login">
+        <div class="form-group">
+          <label for="login-matricula">Matrícula do Funcionário *</label>
+          <input type="text" id="login-matricula" placeholder="Ex: MAT001" required>
+        </div>
+
+        <div class="form-group">
+          <label for="login-senha">Senha *</label>
+          <input type="password" id="login-senha" placeholder="Digite sua senha" required>
+        </div>
+
+        <button type="submit" class="btn btn-primary full-width">Entrar no Sistema</button>
+      </form>
+
+      <div class="login-helper">
+        <strong>Acesso inicial de teste:</strong> Matrícula <code>MAT001</code> | Senha <code>1234</code> (ADMIN)
+      </div>
+
+      <hr class="divider">
+
+      <details class="cadastro-rapido">
+        <summary>Cadastrar funcionário fictício para teste</summary>
+        <form id="form-novo-funcionario-login" class="mt-12">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="func-login-matricula">Matrícula *</label>
+              <input type="text" id="func-login-matricula" placeholder="Ex: MAT002" required>
+            </div>
+            <div class="form-group">
+              <label for="func-login-senha">Senha *</label>
+              <input type="password" id="func-login-senha" placeholder="Mín. 4 caracteres" required>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="func-login-nome">Nome do Funcionário *</label>
+            <input type="text" id="func-login-nome" placeholder="Ex: João Almeida" required>
+          </div>
+
+          <div class="form-group">
+            <label for="func-login-cargo">Perfil / Função *</label>
+            <select id="func-login-cargo" required>
+              <option value="OPERADOR">Operador de Almoxarifado</option>
+              <option value="ADMIN">Administrador / Líder</option>
+            </select>
+          </div>
+
+          <button type="submit" class="btn btn-success full-width">Criar Funcionário</button>
+        </form>
+      </details>
+    </div>
+  </section>
+
+  <!-- Sistema Principal (exibido após login) -->
+  <div id="app-screen" class="hidden">
+    <header class="topbar">
+      <div class="container topbar-content">
+        <div>
+          <h1>Controle de Almoxarifado</h1>
+          <p id="usuario-logado-info">Sessão ativa</p>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" id="btn-csv-estoque" class="btn btn-outline">CSV Estoque</button>
+          <button type="button" id="btn-csv-mov" class="btn btn-outline">CSV Movimentos</button>
+          <button type="button" id="btn-exportar" class="btn btn-outline">Backup JSON</button>
+          <label for="input-importar" class="btn btn-outline">Importar JSON</label>
+          <input type="file" id="input-importar" accept=".json" hidden>
+          <button type="button" id="btn-sair" class="btn btn-danger-outline">Sair</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- Indicadores Rápidos -->
+      <section class="kpis">
+        <div class="card kpi-card">
+          <span>Total de Itens Cadastrados</span>
+          <strong id="kpi-total-itens">0</strong>
+        </div>
+        <div class="card kpi-card">
+          <span>Unidades em Estoque</span>
+          <strong id="kpi-total-unidades">0</strong>
+        </div>
+        <div class="card kpi-card kpi-alerta">
+          <span>Itens em Estoque Crítico</span>
+          <strong id="kpi-criticos">0</strong>
+        </div>
+        <div class="card kpi-card">
+          <span>Movimentações Registradas</span>
+          <strong id="kpi-movimentacoes">0</strong>
+        </div>
+      </section>
+
+      <!-- Formulários Lado a Lado -->
+      <section class="grid-forms">
+        <!-- Cadastro de Material -->
+        <div class="card">
+          <h2>Cadastrar Material</h2>
+          <form id="form-material">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="mat-codigo">Código / SKU *</label>
+                <input type="text" id="mat-codigo" placeholder="Ex: EPI-001" required>
+              </div>
+              <div class="form-group">
+                <label for="mat-unidade">Unidade *</label>
+                <select id="mat-unidade" required>
+                  <option value="UN">UN (Unidade)</option>
+                  <option value="CX">CX (Caixa)</option>
+                  <option value="PC">PC (Peça)</option>
+                  <option value="KG">KG (Quilograma)</option>
+                  <option value="LT">LT (Litro)</option>
+                  <option value="MT">MT (Metro)</option>
+                  <option value="PAR">PAR (Par)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="mat-nome">Descrição do Material *</label>
+              <input type="text" id="mat-nome" placeholder="Ex: Luva de Segurança Nitrílica" required>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="mat-minimo">Estoque Mínimo *</label>
+                <input type="number" id="mat-minimo" min="0" step="1" value="5" required>
+              </div>
+              <div class="form-group">
+                <label for="mat-local">Localização (Opcional)</label>
+                <input type="text" id="mat-local" placeholder="Ex: Rua A - Prateleira 2">
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary full-width">Salvar Material</button>
+          </form>
+        </div>
+
+        <!-- Registro de Movimentação -->
+        <div class="card">
+          <h2>Registrar Movimentação</h2>
+          <form id="form-movimentacao">
+            <div class="form-group">
+              <label for="mov-material">Material *</label>
+              <select id="mov-material" required>
+                <option value="">Selecione um material...</option>
+              </select>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="mov-tipo">Tipo de Operação *</label>
+                <select id="mov-tipo" required>
+                  <option value="ENTRADA">Entrada (+)</option>
+                  <option value="SAIDA">Saída (-)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="mov-quantidade">Quantidade *</label>
+                <input type="number" id="mov-quantidade" min="1" step="1" placeholder="0" required>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="mov-responsavel">Responsável / Solicitante *</label>
+                <input type="text" id="mov-responsavel" placeholder="Quem retirou/entregou" required>
+              </div>
+              <div class="form-group">
+                <label for="mov-documento">Documento (NF / Req) *</label>
+                <input type="text" id="mov-documento" placeholder="Ex: NF 1042 ou REQ-88" required>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="mov-obs">Observação</label>
+              <input type="text" id="mov-obs" placeholder="Detalhes adicionais (opcional)">
+            </div>
+
+            <button type="submit" class="btn btn-success full-width">Confirmar Movimentação</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Tabela de Saldo Atual -->
+      <section class="card">
+        <div class="section-header">
+          <h2>Posição Atual de Estoque</h2>
+          <div class="filters-group">
+            <select id="filtro-status-estoque" class="search-input">
+              <option value="TODOS">Todos os itens</option>
+              <option value="CRITICO">Críticos / Repor ou Zerados</option>
+              <option value="ZERADO">Somente Zerados</option>
+            </select>
+            <input type="text" id="busca-estoque" class="search-input" placeholder="Buscar código, nome ou local...">
+          </div>
+        </div>
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Código</th>
+                <th>Material</th>
+                <th>Local</th>
+                <th>Unid.</th>
+                <th>Mínimo</th>
+                <th>Saldo Atual</th>
+                <th>Status</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody id="tabela-estoque">
+              <tr>
+                <td colspan="8" class="empty-msg">Nenhum material cadastrado ainda.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Histórico de Movimentações -->
+      <section class="card">
+        <div class="section-header">
+          <h2>Histórico de Movimentações</h2>
+          <select id="filtro-tipo-mov" class="search-input">
+            <option value="TODOS">Todas as operações</option>
+            <option value="ENTRADA">Somente Entradas</option>
+            <option value="SAIDA">Somente Saídas</option>
+          </select>
+        </div>
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Data / Hora</th>
+                <th>Tipo</th>
+                <th>Código</th>
+                <th>Material</th>
+                <th>Qtd.</th>
+                <th>Responsável</th>
+                <th>Documento</th>
+                <th>Registrado Por</th>
+                <th>Observação</th>
+              </tr>
+            </thead>
+            <tbody id="tabela-movimentacoes">
+              <tr>
+                <td colspan="9" class="empty-msg">Nenhuma movimentação registrada.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Gestão de Funcionários Fictícios (Visível apenas para ADMIN) -->
+      <section id="admin-funcionarios-section" class="card hidden">
+        <h2>Gestão de Funcionários (Somente ADMIN)</h2>
+        <div class="grid-forms">
+          <form id="form-novo-funcionario-admin">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="func-admin-matricula">Matrícula *</label>
+                <input type="text" id="func-admin-matricula" placeholder="Ex: MAT003" required>
+              </div>
+              <div class="form-group">
+                <label for="func-admin-senha">Senha *</label>
+                <input type="password" id="func-admin-senha" placeholder="Mín. 4 caracteres" required>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="func-admin-nome">Nome do Funcionário *</label>
+                <input type="text" id="func-admin-nome" placeholder="Ex: Beatriz Santos" required>
+              </div>
+              <div class="form-group">
+                <label for="func-admin-cargo">Perfil *</label>
+                <select id="func-admin-cargo" required>
+                  <option value="OPERADOR">Operador de Almoxarifado</option>
+                  <option value="ADMIN">Administrador / Líder</option>
+                </select>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary full-width">Cadastrar Funcionário</button>
+          </form>
+
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>Matrícula</th>
+                  <th>Nome</th>
+                  <th>Perfil</th>
+                </tr>
+              </thead>
+              <tbody id="tabela-funcionarios"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal de Edição de Material -->
+  <div id="modal-editar" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-editar-titulo">
+    <div class="card modal-card">
+      <h2 id="modal-editar-titulo">Editar Material</h2>
+      <form id="form-editar-material">
+        <input type="hidden" id="edit-id">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="edit-codigo">Código / SKU</label>
+            <input type="text" id="edit-codigo" disabled>
+          </div>
+          <div class="form-group">
+            <label for="edit-unidade">Unidade *</label>
+            <select id="edit-unidade" required>
+              <option value="UN">UN (Unidade)</option>
+              <option value="CX">CX (Caixa)</option>
+              <option value="PC">PC (Peça)</option>
+              <option value="KG">KG (Quilograma)</option>
+              <option value="LT">LT (Litro)</option>
+              <option value="MT">MT (Metro)</option>
+              <option value="PAR">PAR (Par)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="edit-nome">Descrição do Material *</label>
+          <input type="text" id="edit-nome" required>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="edit-minimo">Estoque Mínimo *</label>
+            <input type="number" id="edit-minimo" min="0" step="1" required>
+          </div>
+          <div class="form-group">
+            <label for="edit-local">Localização</label>
+            <input type="text" id="edit-local">
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" id="btn-cancelar-edicao" class="btn btn-secondary">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Salvar Alterações</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
