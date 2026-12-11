@@ -62,8 +62,7 @@ const btnFecharComprovante = document.getElementById('btn-fechar-comprovante');
 const btnImprimirComprovante = document.getElementById('btn-imprimir-comprovante');
 
 // Referências do DOM - Exportação e Backup
-const btnCsvEstoque = document.getElementById('btn-csv-estoque');
-const btnCsvMov = document.getElementById('btn-csv-mov');
+const btnExcelCompleto = document.getElementById('btn-excel-completo');
 const btnExportar = document.getElementById('btn-exportar');
 const inputImportar = document.getElementById('input-importar');
 const toast = document.getElementById('toast');
@@ -555,7 +554,6 @@ window.estornarMovimentacao = function(movId) {
     return;
   }
 
-  // Se foi ENTRADA, estornar significa subtrair do saldo atual
   if (mov.tipo === 'ENTRADA' && material.saldo < mov.quantidade) {
     mostrarMensagem(`Não é possível estornar: o saldo atual (${material.saldo} ${material.unidade}) é menor que a entrada original.`, true);
     return;
@@ -596,30 +594,94 @@ window.estornarMovimentacao = function(movId) {
   mostrarMensagem('Movimentação estornada e saldo ajustado!');
 };
 
-// Comprovante / Recibo imprimível
+// Interface estruturada da Guia / Recibo de Movimentação
 window.abrirComprovante = function(movId) {
   const mov = movimentacoes.find(m => m.id === movId);
   if (!mov) return;
 
-  const tituloTipo = mov.tipo === 'ENTRADA' ? 'COMPROVANTE DE ENTRADA DE MATERIAL' : 'COMPROVANTE DE RETIRADA / SAÍDA';
-  const labelLocal = mov.tipo === 'ENTRADA' ? 'Fornecedor / Origem' : 'Destinatário / Setor';
-  const labelPessoa = mov.tipo === 'ENTRADA' ? 'Conferente / Entregador' : 'Solicitante / Recebedor';
+  const materialAtual = materiais.find(m => m.id === mov.materialId);
+  const localFisico = materialAtual && materialAtual.local ? materialAtual.local : 'Não informado';
+  const protocolo = `ALM-${mov.id.slice(-6)}`;
+
+  const isEntrada = mov.tipo === 'ENTRADA';
+  const tituloGuia = isEntrada ? 'Guia de Entrada de Material' : 'Guia de Retirada / Saída';
+  const badgeClass = isEntrada ? 'recibo-tag-entrada' : 'recibo-tag-saida';
+  const badgeTexto = isEntrada ? 'ENTRADA (+)' : 'SAÍDA (-)';
+  const badgeEstorno = mov.estornada
+    ? '<span class="recibo-tag recibo-tag-estorno">MOVIMENTAÇÃO ESTORNADA</span>'
+    : (mov.ehEstorno ? '<span class="recibo-tag recibo-tag-estorno">LANÇAMENTO DE ESTORNO</span>' : '');
+
+  const labelLocal = isEntrada ? 'Fornecedor / Origem' : 'Destinatário / Setor';
+  const labelPessoa = isEntrada ? 'Conferente / Entregador' : 'Solicitante / Recebedor';
 
   conteudoComprovante.innerHTML = `
-    <div style="border: 1px solid #cbd5e1; padding: 20px; border-radius: 8px; font-family: sans-serif; color: #0f172a;">
-      <h2 style="margin: 0 0 4px 0; font-size: 18px; text-align: center;">${tituloTipo}</h2>
-      <p style="margin: 0 0 16px 0; text-align: center; font-size: 12px; color: #475569;">Controle de Almoxarifado • Emitido em ${escaparHTML(mov.dataHora)}</p>
-      <hr style="border: 0; border-top: 1px solid #e2e8f0; margin-bottom: 14px;">
-      <p style="margin: 6px 0;"><strong>Documento:</strong> ${escaparHTML(mov.documento)}</p>
-      <p style="margin: 6px 0;"><strong>Material:</strong> ${escaparHTML(mov.codigo)} - ${escaparHTML(mov.nomeMaterial)}</p>
-      <p style="margin: 6px 0;"><strong>Quantidade:</strong> ${mov.quantidade} ${escaparHTML(mov.unidade)}</p>
-      <p style="margin: 6px 0;"><strong>${labelLocal}:</strong> ${escaparHTML(mov.origemDestino || '-')}</p>
-      <p style="margin: 6px 0;"><strong>${labelPessoa}:</strong> ${escaparHTML(mov.responsavel)}</p>
-      <p style="margin: 6px 0;"><strong>Registrado por:</strong> ${escaparHTML(mov.registradoPor || '-')}</p>
-      <p style="margin: 6px 0;"><strong>Observação:</strong> ${escaparHTML(mov.obs || 'Nenhuma')}</p>
-      <div style="display: flex; justify-content: space-between; gap: 24px; margin-top: 42px; text-align: center; font-size: 12px;">
-        <div style="flex: 1; border-top: 1px solid #334155; padding-top: 6px;">Assinatura Almoxarifado</div>
-        <div style="flex: 1; border-top: 1px solid #334155; padding-top: 6px;">Assinatura ${escaparHTML(mov.responsavel)}</div>
+    <div class="recibo-documento">
+      <div class="recibo-topo">
+        <div>
+          <h3>${tituloGuia}</h3>
+          <small>Controle de Almoxarifado • Protocolo #${escaparHTML(protocolo)}</small>
+        </div>
+        <div class="recibo-protocolo">
+          <span class="recibo-tag ${badgeClass}">${badgeTexto}</span>
+          ${badgeEstorno}
+        </div>
+      </div>
+
+      <div class="recibo-corpo">
+        <div class="recibo-grid">
+          <div class="recibo-campo">
+            <span>Data e Hora do Registro</span>
+            <strong>${escaparHTML(mov.dataHora)}</strong>
+          </div>
+          <div class="recibo-campo">
+            <span>Documento de Referência (NF / Req)</span>
+            <strong>${escaparHTML(mov.documento)}</strong>
+          </div>
+
+          <div class="recibo-campo full">
+            <span>Material Movimentado</span>
+            <strong>${escaparHTML(mov.codigo)} — ${escaparHTML(mov.nomeMaterial)}</strong>
+          </div>
+
+          <div class="recibo-campo recibo-destaque-qtd">
+            <span>Quantidade Movimentada</span>
+            <strong>${mov.quantidade} ${escaparHTML(mov.unidade)}</strong>
+          </div>
+          <div class="recibo-campo">
+            <span>Endereço / Localização no Estoque</span>
+            <strong>${escaparHTML(localFisico)}</strong>
+          </div>
+
+          <div class="recibo-campo">
+            <span>${labelLocal}</span>
+            <strong>${escaparHTML(mov.origemDestino || '-')}</strong>
+          </div>
+          <div class="recibo-campo">
+            <span>${labelPessoa}</span>
+            <strong>${escaparHTML(mov.responsavel)}</strong>
+          </div>
+
+          <div class="recibo-campo full">
+            <span>Observações / Notas de Conferência</span>
+            <strong>${escaparHTML(mov.obs || 'Sem observações adicionais.')}</strong>
+          </div>
+        </div>
+
+        <div class="recibo-assinaturas">
+          <div class="recibo-assinatura-box">
+            <strong>Responsável Almoxarifado</strong>
+            <small>${escaparHTML(mov.registradoPor || 'Conferência Interna')}</small>
+          </div>
+          <div class="recibo-assinatura-box">
+            <strong>${escaparHTML(mov.responsavel)}</strong>
+            <small>${labelPessoa}</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="recibo-rodape">
+        <span>Emitido em: ${escaparHTML(formatarDataHoraAtual())}</span>
+        <span>Via de Controle Interno</span>
       </div>
     </div>
   `;
@@ -669,59 +731,129 @@ filtroStatusEstoque.addEventListener('change', renderizarEstoque);
 filtroTipoMov.addEventListener('change', renderizarMovimentacoes);
 buscaMov.addEventListener('input', renderizarMovimentacoes);
 
-function baixarCSV(nomeArquivo, linhas) {
-  const csvContent = linhas
-    .map(colunas => colunas.map(valor => `"${String(valor ?? '').replace(/"/g, '""')}"`).join(';'))
-    .join('\r\n');
-
-  const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = nomeArquivo;
-  a.click();
-  URL.revokeObjectURL(url);
+// Helper para ajustar largura automática das colunas no Excel
+function ajustarLarguraColunas(ws, linhas) {
+  const colWidths = linhas[0].map((_, colIndex) => {
+    const maxLen = linhas.reduce((max, row) => {
+      const val = row[colIndex] !== undefined && row[colIndex] !== null ? String(row[colIndex]) : '';
+      return Math.max(max, val.length);
+    }, 10);
+    return { wch: Math.min(maxLen + 4, 48) };
+  });
+  ws['!cols'] = colWidths;
 }
 
-btnCsvEstoque.addEventListener('click', () => {
-  const dataHoje = new Date().toISOString().slice(0, 10);
-  const linhas = [
-    ['Codigo', 'Material', 'Localizacao', 'Unidade', 'Estoque Minimo', 'Saldo Atual', 'Status']
-  ];
+// Exportação completa direta para Excel (.xlsx) com 3 abas
+btnExcelCompleto.addEventListener('click', () => {
+  if (typeof XLSX === 'undefined') {
+    mostrarMensagem('Biblioteca Excel ainda carregando. Verifique sua conexão e tente novamente.', true);
+    return;
+  }
 
-  materiais.forEach(mat => {
-    const status = mat.saldo === 0 ? 'Zerado' : (mat.saldo <= mat.minimo ? 'Repor Estoque' : 'Normal');
-    linhas.push([mat.codigo, mat.nome, mat.local || '', mat.unidade, mat.minimo, mat.saldo, status]);
+  const wb = XLSX.utils.book_new();
+  const dataEmissao = formatarDataHoraAtual();
+  const dataArquivo = new Date().toISOString().slice(0, 10);
+
+  // ABA 1: Resumo & Indicadores
+  const totalItens = materiais.length;
+  const totalUnidades = materiais.reduce((acc, m) => acc + m.saldo, 0);
+  const itensCriticos = materiais.filter(m => m.saldo <= m.minimo && m.saldo > 0).length;
+  const itensZerados = materiais.filter(m => m.saldo === 0).length;
+  const totalEntradas = movimentacoes.filter(m => m.tipo === 'ENTRADA' && !m.estornada).length;
+  const totalSaidas = movimentacoes.filter(m => m.tipo === 'SAIDA' && !m.estornada).length;
+
+  const dadosResumo = [
+    ['RELATÓRIO GERENCIAL DE ALMOXARIFADO', ''],
+    ['Data / Hora de Emissão', dataEmissao],
+    ['Emitido por', usuarioLogado ? `${usuarioLogado.nome} (${usuarioLogado.matricula})` : 'Sistema'],
+    ['', ''],
+    ['INDICADOR', 'VALOR'],
+    ['Total de Materiais Cadastrados', totalItens],
+    ['Total de Unidades Físicas em Estoque', totalUnidades],
+    ['Itens em Ponto de Reposição (Críticos)', itensCriticos],
+    ['Itens com Saldo Zerado', itensZerados],
+    ['Entradas Ativas Registradas', totalEntradas],
+    ['Saídas Ativas Registradas', totalSaidas],
+    ['Total Geral no Histórico (incl. estornos)', movimentacoes.length]
+  ];
+  const wsResumo = XLSX.utils.aoa_to_sheet(dadosResumo);
+  ajustarLarguraColunas(wsResumo, dadosResumo);
+  XLSX.utils.book_append_sheet(wb, wsResumo, 'Resumo');
+
+  // ABA 2: Posição Atual de Estoque
+  const cabecalhoEstoque = [
+    'Código / SKU',
+    'Descrição do Material',
+    'Localização',
+    'Unidade',
+    'Estoque Mínimo',
+    'Saldo Atual',
+    'Diferença p/ Mínimo',
+    'Status de Reposição'
+  ];
+  const linhasEstoque = materiais.map(mat => {
+    const status = mat.saldo === 0 ? 'ZERADO' : (mat.saldo <= mat.minimo ? 'REPOR ESTOQUE' : 'NORMAL');
+    const diferenca = mat.saldo - mat.minimo;
+    return [
+      mat.codigo,
+      mat.nome,
+      mat.local || '-',
+      mat.unidade,
+      mat.minimo,
+      mat.saldo,
+      diferenca,
+      status
+    ];
   });
+  const tabelaDadosEstoque = [cabecalhoEstoque, ...linhasEstoque];
+  const wsEstoque = XLSX.utils.aoa_to_sheet(tabelaDadosEstoque);
+  ajustarLarguraColunas(wsEstoque, tabelaDadosEstoque);
+  XLSX.utils.book_append_sheet(wb, wsEstoque, 'Posicao_Estoque');
 
-  baixarCSV(`estoque-almoxarifado-${dataHoje}.csv`, linhas);
-  mostrarMensagem('CSV de estoque exportado!');
-});
-
-btnCsvMov.addEventListener('click', () => {
-  const dataHoje = new Date().toISOString().slice(0, 10);
-  const linhas = [
-    ['Data Hora', 'Tipo', 'Codigo', 'Material', 'Quantidade', 'Unidade', 'Origem ou Destino', 'Responsavel', 'Documento', 'Registrado Por', 'Observacao']
+  // ABA 3: Histórico de Movimentações
+  const cabecalhoMov = [
+    'Protocolo',
+    'Data / Hora',
+    'Operação',
+    'Código / SKU',
+    'Material',
+    'Quantidade',
+    'Unidade',
+    'Origem / Destino',
+    'Responsável',
+    'Documento (NF / Req)',
+    'Registrado Por',
+    'Situação',
+    'Observação'
   ];
-
-  movimentacoes.forEach(mov => {
-    linhas.push([
+  const linhasMov = movimentacoes.map(mov => {
+    const situacao = mov.estornada
+      ? 'ESTORNADA'
+      : (mov.ehEstorno ? 'ESTORNO' : 'ATIVA');
+    return [
+      `ALM-${mov.id.slice(-6)}`,
       mov.dataHora,
       mov.tipo,
       mov.codigo,
       mov.nomeMaterial,
       mov.quantidade,
       mov.unidade,
-      mov.origemDestino || '',
+      mov.origemDestino || '-',
       mov.responsavel,
       mov.documento,
-      mov.registradoPor || '',
+      mov.registradoPor || '-',
+      situacao,
       mov.obs || ''
-    ]);
+    ];
   });
+  const tabelaDadosMov = [cabecalhoMov, ...linhasMov];
+  const wsMov = XLSX.utils.aoa_to_sheet(tabelaDadosMov);
+  ajustarLarguraColunas(wsMov, tabelaDadosMov);
+  XLSX.utils.book_append_sheet(wb, wsMov, 'Historico_Movimentacoes');
 
-  baixarCSV(`movimentacoes-almoxarifado-${dataHoje}.csv`, linhas);
-  mostrarMensagem('CSV de movimentações exportado!');
+  // Baixa o arquivo Excel real (.xlsx)
+  XLSX.writeFile(wb, `controle-almoxarifado-${dataArquivo}.xlsx`);
+  mostrarMensagem('Planilha Excel (.xlsx) exportada com 3 abas!');
 });
 
 btnExportar.addEventListener('click', () => {

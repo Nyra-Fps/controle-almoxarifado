@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Controle de Almoxarifado</title>
   <link rel="stylesheet" href="style.css">
+  <!-- Biblioteca SheetJS para exportação nativa em Excel (.xlsx) -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 </head>
 <body>
   <!-- Tela de Login -->
@@ -77,8 +79,7 @@
           <p id="usuario-logado-info">Sessão ativa</p>
         </div>
         <div class="topbar-actions">
-          <button type="button" id="btn-csv-estoque" class="btn btn-outline">CSV Estoque</button>
-          <button type="button" id="btn-csv-mov" class="btn btn-outline">CSV Movimentos</button>
+          <button type="button" id="btn-excel-completo" class="btn btn-success">Exportar Excel (.xlsx)</button>
           <button type="button" id="btn-exportar" class="btn btn-outline">Backup JSON</button>
           <label for="input-importar" class="btn btn-outline">Importar JSON</label>
           <input type="file" id="input-importar" accept=".json" hidden>
@@ -376,9 +377,9 @@
     </div>
   </div>
 
-  <!-- Modal de Comprovante de Movimentação -->
-  <div id="modal-comprovante" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="card modal-card">
+  <!-- Modal de Comprovante / Guia de Movimentação -->
+  <div id="modal-comprovante" class="modal hidden" role="dialog" aria-modal="true" aria-label="Comprovante de Movimentação">
+    <div class="card modal-card modal-recibo">
       <div id="conteudo-comprovante"></div>
       <div class="modal-actions no-print">
         <button type="button" id="btn-fechar-comprovante" class="btn btn-secondary">Fechar</button>
