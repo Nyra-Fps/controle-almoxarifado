@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Controle de Almoxarifado</title>
   <link rel="stylesheet" href="style.css">
-  <!-- Biblioteca SheetJS para exportação nativa em Excel (.xlsx) -->
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 </head>
 <body>
@@ -104,8 +103,8 @@
           <strong id="kpi-criticos">0</strong>
         </div>
         <div class="card kpi-card">
-          <span>Movimentações Registradas</span>
-          <strong id="kpi-movimentacoes">0</strong>
+          <span>Valor Total em Estoque</span>
+          <strong id="kpi-valor-estoque">R$ 0,00</strong>
         </div>
       </section>
 
@@ -150,6 +149,13 @@
               </div>
             </div>
 
+            <div class="form-group">
+              <label class="checkbox-inline">
+                <input type="checkbox" id="mat-retornavel">
+                Material Retornável / Ferramenta (exige devolução em cautela)
+              </label>
+            </div>
+
             <button type="submit" class="btn btn-primary full-width">Salvar Material</button>
           </form>
         </div>
@@ -176,6 +182,21 @@
               <div class="form-group">
                 <label for="mov-quantidade">Quantidade *</label>
                 <input type="number" id="mov-quantidade" min="1" step="1" placeholder="0" required>
+              </div>
+            </div>
+
+            <div class="form-row" id="campos-entrada-extra">
+              <div class="form-group">
+                <label for="mov-valor-unit">Valor Unitário (R$)</label>
+                <input type="number" id="mov-valor-unit" min="0" step="0.01" placeholder="0.00">
+              </div>
+              <div class="form-group">
+                <label for="mov-lote">Lote (Opcional)</label>
+                <input type="text" id="mov-lote" placeholder="Ex: LT-2026-09">
+              </div>
+              <div class="form-group">
+                <label for="mov-validade">Validade (Opcional)</label>
+                <input type="date" id="mov-validade">
               </div>
             </div>
 
@@ -214,8 +235,10 @@
               <option value="TODOS">Todos os itens</option>
               <option value="CRITICO">Críticos / Repor ou Zerados</option>
               <option value="ZERADO">Somente Zerados</option>
+              <option value="VALIDADE">Vencidos ou a Vencer (30d)</option>
+              <option value="RETORNavel">Ferramentas / Retornáveis</option>
             </select>
-            <input type="text" id="busca-estoque" class="search-input" placeholder="Buscar código, nome ou local...">
+            <input type="text" id="busca-estoque" class="search-input" placeholder="Buscar código, nome, lote ou local...">
           </div>
         </div>
         <div class="table-responsive">
@@ -225,16 +248,19 @@
                 <th>Código</th>
                 <th>Material</th>
                 <th>Local</th>
+                <th>Lote / Validade</th>
                 <th>Unid.</th>
-                <th>Mínimo</th>
-                <th>Saldo Atual</th>
+                <th>Mín.</th>
+                <th>Saldo</th>
+                <th>Custo Méd.</th>
+                <th>Valor Total</th>
                 <th>Status</th>
                 <th>Ações</th>
               </tr>
             </thead>
             <tbody id="tabela-estoque">
               <tr>
-                <td colspan="8" class="empty-msg">Nenhum material cadastrado ainda.</td>
+                <td colspan="11" class="empty-msg">Nenhum material cadastrado ainda.</td>
               </tr>
             </tbody>
           </table>
@@ -250,8 +276,9 @@
               <option value="TODOS">Todas as operações</option>
               <option value="ENTRADA">Somente Entradas</option>
               <option value="SAIDA">Somente Saídas</option>
+              <option value="AJUSTE">Ajustes de Inventário</option>
             </select>
-            <input type="text" id="busca-mov" class="search-input" placeholder="Buscar item, NF/Req, setor ou pessoa...">
+            <input type="text" id="busca-mov" class="search-input" placeholder="Buscar item, NF/Req, lote, setor ou pessoa...">
           </div>
         </div>
         <div class="table-responsive">
@@ -263,6 +290,7 @@
                 <th>Código</th>
                 <th>Material</th>
                 <th>Qtd.</th>
+                <th>Lote / Val.</th>
                 <th>Origem / Destino</th>
                 <th>Responsável</th>
                 <th>Documento</th>
@@ -273,7 +301,7 @@
             </thead>
             <tbody id="tabela-movimentacoes">
               <tr>
-                <td colspan="11" class="empty-msg">Nenhuma movimentação registrada.</td>
+                <td colspan="12" class="empty-msg">Nenhuma movimentação registrada.</td>
               </tr>
             </tbody>
           </table>
@@ -369,9 +397,45 @@
           </div>
         </div>
 
+        <div class="form-group">
+          <label class="checkbox-inline">
+            <input type="checkbox" id="edit-retornavel">
+            Material Retornável / Ferramenta
+          </label>
+        </div>
+
         <div class="modal-actions">
           <button type="button" id="btn-cancelar-edicao" class="btn btn-secondary">Cancelar</button>
           <button type="submit" class="btn btn-primary">Salvar Alterações</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal de Inventário Físico / Contagem -->
+  <div id="modal-inventario" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-inv-titulo">
+    <div class="card modal-card">
+      <h2 id="modal-inv-titulo">Contagem de Inventário Físico</h2>
+      <form id="form-inventario">
+        <input type="hidden" id="inv-mat-id">
+        <p id="inv-info-item" class="inv-resumo"></p>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Saldo no Sistema</label>
+            <input type="text" id="inv-saldo-sistema" disabled>
+          </div>
+          <div class="form-group">
+            <label for="inv-contagem-fisica">Contagem Física Real *</label>
+            <input type="number" id="inv-contagem-fisica" min="0" step="1" required>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="inv-justificativa">Justificativa da Divergência *</label>
+          <input type="text" id="inv-justificativa" placeholder="Ex: Contagem cíclica prateleira B / avaria" required>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="btn-cancelar-inventario" class="btn btn-secondary">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Registrar Ajuste</button>
         </div>
       </form>
     </div>

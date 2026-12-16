@@ -2,9 +2,9 @@
 const STORAGE_MATERIAIS = 'almoxarifado_materiais_v1';
 const STORAGE_MOVIMENTACOES = 'almoxarifado_movimentacoes_v1';
 const STORAGE_FUNCIONARIOS = 'almoxarifado_funcionarios_v1';
+const STORAGE_CAUTELAS = 'almoxarifado_cautelas_v1';
 const STORAGE_SESSAO = 'almoxarifado_sessao_v1';
 
-// Funcionário fictício inicial para testes
 const FUNCIONARIO_PADRAO = {
   matricula: 'MAT001',
   senha: '1234',
@@ -12,9 +12,19 @@ const FUNCIONARIO_PADRAO = {
   cargo: 'ADMIN'
 };
 
-// Estado da aplicação
-let materiais = JSON.parse(localStorage.getItem(STORAGE_MATERIAIS)) || [];
+// Estado com compatibilidade retroativa para dados antigos
+let materiais = (JSON.parse(localStorage.getItem(STORAGE_MATERIAIS)) || []).map(m => ({
+  ...m,
+  saldo: Number(m.saldo) || 0,
+  minimo: Number(m.minimo) || 0,
+  custoMedio: Number(m.custoMedio) || 0,
+  lote: m.lote || '',
+  validade: m.validade || '',
+  retornavel: Boolean(m.retornavel)
+}));
+
 let movimentacoes = JSON.parse(localStorage.getItem(STORAGE_MOVIMENTACOES)) || [];
+let cautelas = JSON.parse(localStorage.getItem(STORAGE_CAUTELAS)) || [];
 let funcionarios = JSON.parse(localStorage.getItem(STORAGE_FUNCIONARIOS));
 let usuarioLogado = JSON.parse(localStorage.getItem(STORAGE_SESSAO)) || null;
 
@@ -23,7 +33,7 @@ if (!Array.isArray(funcionarios) || funcionarios.length === 0) {
   localStorage.setItem(STORAGE_FUNCIONARIOS, JSON.stringify(funcionarios));
 }
 
-// Referências do DOM - Login e Sessão
+// Referências do DOM
 const loginScreen = document.getElementById('login-screen');
 const appScreen = document.getElementById('app-screen');
 const formLogin = document.getElementById('form-login');
@@ -31,37 +41,46 @@ const formNovoFuncLogin = document.getElementById('form-novo-funcionario-login')
 const usuarioLogadoInfo = document.getElementById('usuario-logado-info');
 const btnSair = document.getElementById('btn-sair');
 
-// Referências do DOM - Admin Funcionários
 const adminFuncSection = document.getElementById('admin-funcionarios-section');
 const formNovoFuncAdmin = document.getElementById('form-novo-funcionario-admin');
 const tabelaFuncionarios = document.getElementById('tabela-funcionarios');
 
-// Referências do DOM - Sistema
 const formMaterial = document.getElementById('form-material');
 const formMovimentacao = document.getElementById('form-movimentacao');
 const selectMaterial = document.getElementById('mov-material');
 const selectTipoMov = document.getElementById('mov-tipo');
+const camposEntradaExtra = document.getElementById('campos-entrada-extra');
 const labelOrigemDestino = document.getElementById('label-origem-destino');
 const inputOrigemDestino = document.getElementById('mov-origem-destino');
 const labelResponsavel = document.getElementById('label-responsavel');
 const inputResponsavel = document.getElementById('mov-responsavel');
+
 const tabelaEstoque = document.getElementById('tabela-estoque');
+const tabelaCautelas = document.getElementById('tabela-cautelas');
 const tabelaMovimentacoes = document.getElementById('tabela-movimentacoes');
 const buscaEstoque = document.getElementById('busca-estoque');
 const filtroStatusEstoque = document.getElementById('filtro-status-estoque');
+const filtroCautela = document.getElementById('filtro-cautela');
 const filtroTipoMov = document.getElementById('filtro-tipo-mov');
 const buscaMov = document.getElementById('busca-mov');
 
-// Referências do DOM - Modais
 const modalEditar = document.getElementById('modal-editar');
 const formEditarMaterial = document.getElementById('form-editar-material');
 const btnCancelarEdicao = document.getElementById('btn-cancelar-edicao');
+
+const btnAbrirInventario = document.getElementById('btn-abrir-inventario');
+const modalInventario = document.getElementById('modal-inventario');
+const formInventario = document.getElementById('form-inventario');
+const selectInvMaterial = document.getElementById('inv-material');
+const inputInvSaldoSistema = document.getElementById('inv-saldo-sistema');
+const inputInvContagemFisica = document.getElementById('inv-contagem-fisica');
+const btnCancelarInventario = document.getElementById('btn-cancelar-inventario');
+
 const modalComprovante = document.getElementById('modal-comprovante');
 const conteudoComprovante = document.getElementById('conteudo-comprovante');
 const btnFecharComprovante = document.getElementById('btn-fechar-comprovante');
 const btnImprimirComprovante = document.getElementById('btn-imprimir-comprovante');
 
-// Referências do DOM - Exportação e Backup
 const btnExcelCompleto = document.getElementById('btn-excel-completo');
 const btnExportar = document.getElementById('btn-exportar');
 const inputImportar = document.getElementById('input-importar');
@@ -71,9 +90,41 @@ function isAdmin() {
   return usuarioLogado && usuarioLogado.cargo === 'ADMIN';
 }
 
+function formatarMoeda(valor) {
+  return (Number(valor) || 0).toLocaleString('pt-BR', {
+    style: 'currency',
+    currency: 'BRL'
+  });
+}
+
+function formatarDataValidade(dataIso) {
+  if (!dataIso) return '-';
+  const partes = dataIso.split('-');
+  if (partes.length !== 3) return dataIso;
+  return `${partes[2]}/${partes[1]}/${partes[0]}`;
+}
+
+function avaliarValidade(dataIso) {
+  if (!dataIso) return { status: 'OK', texto: '' };
+  const hoje = new Date();
+  hoje.setHours(0, 0, 0, 0);
+  const validade = new Date(`${dataIso}T00:00:00`);
+  if (isNaN(validade.getTime())) return { status: 'OK', texto: '' };
+
+  const diffDias = Math.ceil((validade - hoje) / (1000 * 60 * 60 * 24));
+  if (diffDias < 0) {
+    return { status: 'VENCIDO', texto: `Vencido (${formatarDataValidade(dataIso)})` };
+  }
+  if (diffDias <= 30) {
+    return { status: 'PROXIMO', texto: `Vence em ${diffDias}d (${formatarDataValidade(dataIso)})` };
+  }
+  return { status: 'OK', texto: formatarDataValidade(dataIso) };
+}
+
 function salvarDados() {
   localStorage.setItem(STORAGE_MATERIAIS, JSON.stringify(materiais));
   localStorage.setItem(STORAGE_MOVIMENTACOES, JSON.stringify(movimentacoes));
+  localStorage.setItem(STORAGE_CAUTELAS, JSON.stringify(cautelas));
   localStorage.setItem(STORAGE_FUNCIONARIOS, JSON.stringify(funcionarios));
 }
 
@@ -92,7 +143,10 @@ function escaparHTML(str) {
 }
 
 function atualizarCamposMovimentacao() {
-  if (selectTipoMov.value === 'ENTRADA') {
+  const isEntrada = selectTipoMov.value === 'ENTRADA';
+  camposEntradaExtra.classList.toggle('hidden', !isEntrada);
+
+  if (isEntrada) {
     labelOrigemDestino.textContent = 'Fornecedor / Origem *';
     inputOrigemDestino.placeholder = 'Ex: Distribuidora Central / Compra';
     labelResponsavel.textContent = 'Conferente / Entregador *';
@@ -107,6 +161,7 @@ function atualizarCamposMovimentacao() {
 
 selectTipoMov.addEventListener('change', atualizarCamposMovimentacao);
 
+// Funcionários e Login
 function criarFuncionario(matriculaRaw, senha, nomeRaw, cargo) {
   const matricula = matriculaRaw.trim().toUpperCase();
   const nome = nomeRaw.trim();
@@ -151,7 +206,6 @@ function sincronizarTelaAutenticacao() {
 
 formLogin.addEventListener('submit', (e) => {
   e.preventDefault();
-
   const matricula = document.getElementById('login-matricula').value.trim().toUpperCase();
   const senha = document.getElementById('login-senha').value;
 
@@ -203,7 +257,6 @@ formNovoFuncAdmin.addEventListener('submit', (e) => {
 
 function renderizarFuncionarios() {
   if (!isAdmin()) return;
-
   tabelaFuncionarios.innerHTML = funcionarios.map(func => `
     <tr>
       <td><strong>${escaparHTML(func.matricula)}</strong></td>
@@ -217,40 +270,51 @@ btnSair.addEventListener('click', () => {
   usuarioLogado = null;
   localStorage.removeItem(STORAGE_SESSAO);
   fecharModalEdicao();
+  fecharModalInventario();
   fecharModalComprovante();
   sincronizarTelaAutenticacao();
   mostrarMensagem('Sessão encerrada.');
 });
 
+// KPIs e Selects
 function atualizarKPIs() {
   const totalItens = materiais.length;
   const totalUnidades = materiais.reduce((acc, item) => acc + item.saldo, 0);
-  const criticos = materiais.filter(item => item.saldo <= item.minimo).length;
-  const totalMovs = movimentacoes.length;
+  const valorTotalEstoque = materiais.reduce((acc, item) => acc + (item.saldo * (item.custoMedio || 0)), 0);
+  const criticosOuVencidos = materiais.filter(item => {
+    const val = avaliarValidade(item.validade);
+    return item.saldo <= item.minimo || val.status === 'VENCIDO' || val.status === 'PROXIMO';
+  }).length;
 
   document.getElementById('kpi-total-itens').textContent = totalItens;
   document.getElementById('kpi-total-unidades').textContent = totalUnidades;
-  document.getElementById('kpi-criticos').textContent = criticos;
-  document.getElementById('kpi-movimentacoes').textContent = totalMovs;
+  document.getElementById('kpi-criticos').textContent = criticosOuVencidos;
+  document.getElementById('kpi-valor-estoque').textContent = formatarMoeda(valorTotalEstoque);
 }
 
-function atualizarSelectMateriais() {
-  const valorAtual = selectMaterial.value;
-  selectMaterial.innerHTML = '<option value="">Selecione um material...</option>';
+function preencherSelectComMateriais(selectEl) {
+  const valorAtual = selectEl.value;
+  selectEl.innerHTML = '<option value="">Selecione um material...</option>';
 
   const ordenados = [...materiais].sort((a, b) => a.nome.localeCompare(b.nome));
   ordenados.forEach(mat => {
     const option = document.createElement('option');
     option.value = mat.id;
     option.textContent = `${mat.codigo} - ${mat.nome} (Saldo: ${mat.saldo} ${mat.unidade})`;
-    selectMaterial.appendChild(option);
+    selectEl.appendChild(option);
   });
 
   if (valorAtual) {
-    selectMaterial.value = valorAtual;
+    selectEl.value = valorAtual;
   }
 }
 
+function atualizarSelectMateriais() {
+  preencherSelectComMateriais(selectMaterial);
+  preencherSelectComMateriais(selectInvMaterial);
+}
+
+// Renderização de Estoque
 function renderizarEstoque() {
   const termo = buscaEstoque.value.trim().toLowerCase();
   const statusFiltro = filtroStatusEstoque.value;
@@ -259,32 +323,57 @@ function renderizarEstoque() {
     const bateBusca =
       mat.codigo.toLowerCase().includes(termo) ||
       mat.nome.toLowerCase().includes(termo) ||
-      (mat.local && mat.local.toLowerCase().includes(termo));
+      (mat.local && mat.local.toLowerCase().includes(termo)) ||
+      (mat.lote && mat.lote.toLowerCase().includes(termo));
 
+    const val = avaliarValidade(mat.validade);
     let bateStatus = true;
+
     if (statusFiltro === 'CRITICO') {
       bateStatus = mat.saldo <= mat.minimo;
     } else if (statusFiltro === 'ZERADO') {
       bateStatus = mat.saldo === 0;
+    } else if (statusFiltro === 'VENCIMENTO') {
+      bateStatus = val.status === 'VENCIDO' || val.status === 'PROXIMO';
+    } else if (statusFiltro === 'RETORNavel') {
+      bateStatus = Boolean(mat.retornavel);
     }
 
     return bateBusca && bateStatus;
   });
 
   if (filtrados.length === 0) {
-    tabelaEstoque.innerHTML = '<tr><td colspan="8" class="empty-msg">Nenhum material encontrado para o filtro selecionado.</td></tr>';
+    tabelaEstoque.innerHTML = '<tr><td colspan="9" class="empty-msg">Nenhum material encontrado para o filtro selecionado.</td></tr>';
     return;
   }
 
   const podeExcluir = isAdmin();
 
   tabelaEstoque.innerHTML = filtrados.map(mat => {
+    const val = avaliarValidade(mat.validade);
     let statusBadge = '<span class="badge badge-ok">Normal</span>';
     if (mat.saldo === 0) {
       statusBadge = '<span class="badge badge-zerado">Zerado</span>';
     } else if (mat.saldo <= mat.minimo) {
       statusBadge = '<span class="badge badge-baixo">Repor Estoque</span>';
     }
+
+    if (val.status === 'VENCIDO') {
+      statusBadge += ' <span class="badge badge-vencido">Vencido</span>';
+    } else if (val.status === 'PROXIMO') {
+      statusBadge += ' <span class="badge badge-alerta-venc">Vence em breve</span>';
+    }
+
+    const badgeFerramenta = mat.retornavel
+      ? '<span class="badge badge-retornavel">Retornável</span>'
+      : '';
+
+    const loteValTexto = [
+      mat.lote ? `Lote: ${mat.lote}` : '',
+      mat.validade ? `Val: ${formatarDataValidade(mat.validade)}` : ''
+    ].filter(Boolean).join(' • ') || '-';
+
+    const valorItem = mat.saldo * (mat.custoMedio || 0);
 
     const botaoExcluir = podeExcluir
       ? `<button type="button" class="btn btn-danger-sm" onclick="excluirMaterial('${mat.id}')">Excluir</button>`
@@ -293,11 +382,12 @@ function renderizarEstoque() {
     return `
       <tr>
         <td><strong>${escaparHTML(mat.codigo)}</strong></td>
-        <td>${escaparHTML(mat.nome)}</td>
+        <td>${escaparHTML(mat.nome)}${badgeFerramenta}</td>
         <td>${escaparHTML(mat.local || '-')}</td>
-        <td>${escaparHTML(mat.unidade)}</td>
-        <td>${mat.minimo}</td>
-        <td><strong>${mat.saldo}</strong></td>
+        <td>${escaparHTML(loteValTexto)}</td>
+        <td>${formatarMoeda(mat.custoMedio)}</td>
+        <td><strong>${mat.saldo} ${escaparHTML(mat.unidade)}</strong></td>
+        <td><strong>${formatarMoeda(valorItem)}</strong></td>
         <td>${statusBadge}</td>
         <td>
           <div class="acoes-cell">
@@ -310,6 +400,88 @@ function renderizarEstoque() {
   }).join('');
 }
 
+// Renderização de Cautelas
+function renderizarCautelas() {
+  const filtro = filtroCautela.value;
+  const filtradas = cautelas.filter(c => {
+    if (filtro === 'ABERTO') return c.status === 'EMPRESTADO';
+    if (filtro === 'DEVOLVIDO') return c.status === 'DEVOLVIDO';
+    return true;
+  });
+
+  if (filtradas.length === 0) {
+    tabelaCautelas.innerHTML = '<tr><td colspan="9" class="empty-msg">Nenhuma cautela encontrada para este filtro.</td></tr>';
+    return;
+  }
+
+  tabelaCautelas.innerHTML = filtradas.map(c => {
+    const badge = c.status === 'EMPRESTADO'
+      ? '<span class="badge badge-baixo">Emprestado</span>'
+      : '<span class="badge badge-ok">Devolvido</span>';
+
+    const acaoDevolucao = c.status === 'EMPRESTADO'
+      ? `<button type="button" class="btn btn-edit-sm" onclick="registrarDevolucaoCautela('${c.id}')">Devolver</button>`
+      : '-';
+
+    return `
+      <tr>
+        <td>${escaparHTML(c.dataRetirada)}</td>
+        <td><strong>${escaparHTML(c.codigo)}</strong></td>
+        <td>${escaparHTML(c.nomeMaterial)}</td>
+        <td><strong>${c.quantidade} ${escaparHTML(c.unidade)}</strong></td>
+        <td>${escaparHTML(c.responsavel)} (${escaparHTML(c.setor)})</td>
+        <td>${escaparHTML(c.documento)}</td>
+        <td>${badge}</td>
+        <td>${escaparHTML(c.dataDevolucao || '-')}</td>
+        <td>${acaoDevolucao}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+window.registrarDevolucaoCautela = function(cautelaId) {
+  const cautela = cautelas.find(c => c.id === cautelaId);
+  if (!cautela || cautela.status !== 'EMPRESTADO') return;
+
+  const material = materiais.find(m => m.id === cautela.materialId);
+  if (!material) {
+    mostrarMensagem('Material não encontrado.', true);
+    return;
+  }
+
+  if (!confirm(`Confirmar devolução de ${cautela.quantidade} ${cautela.unidade} de "${cautela.nomeMaterial}"?`)) {
+    return;
+  }
+
+  cautela.status = 'DEVOLVIDO';
+  cautela.dataDevolucao = formatarDataHoraAtual();
+  material.saldo += cautela.quantidade;
+
+  movimentacoes.unshift({
+    id: Date.now().toString(),
+    dataHora: cautela.dataDevolucao,
+    tipo: 'ENTRADA',
+    materialId: material.id,
+    codigo: material.codigo,
+    nomeMaterial: material.nome,
+    unidade: material.unidade,
+    quantidade: cautela.quantidade,
+    valorUnitario: material.custoMedio || 0,
+    lote: material.lote || '',
+    validade: material.validade || '',
+    origemDestino: `Devolução: ${cautela.setor}`,
+    responsavel: cautela.responsavel,
+    documento: `DEV-${cautela.documento}`,
+    registradoPor: usuarioLogado ? `${usuarioLogado.nome} (${usuarioLogado.matricula})` : 'Sistema',
+    obs: 'Devolução de ferramenta / cautela'
+  });
+
+  salvarDados();
+  atualizarInterface();
+  mostrarMensagem('Devolução registrada e saldo atualizado!');
+};
+
+// Renderização de Movimentações
 function renderizarMovimentacoes() {
   const filtro = filtroTipoMov.value;
   const termo = buscaMov.value.trim().toLowerCase();
@@ -321,6 +493,7 @@ function renderizarMovimentacoes() {
       mov.codigo.toLowerCase().includes(termo) ||
       mov.nomeMaterial.toLowerCase().includes(termo) ||
       (mov.origemDestino && mov.origemDestino.toLowerCase().includes(termo)) ||
+      (mov.lote && mov.lote.toLowerCase().includes(termo)) ||
       mov.responsavel.toLowerCase().includes(termo) ||
       mov.documento.toLowerCase().includes(termo);
 
@@ -328,16 +501,24 @@ function renderizarMovimentacoes() {
   });
 
   if (filtradas.length === 0) {
-    tabelaMovimentacoes.innerHTML = '<tr><td colspan="11" class="empty-msg">Nenhuma movimentação encontrada.</td></tr>';
+    tabelaMovimentacoes.innerHTML = '<tr><td colspan="13" class="empty-msg">Nenhuma movimentação encontrada.</td></tr>';
     return;
   }
 
   const podeEstornar = isAdmin();
 
   tabelaMovimentacoes.innerHTML = filtradas.map(mov => {
-    const tipoBadge = mov.tipo === 'ENTRADA'
-      ? '<span class="badge badge-entrada">ENTRADA (+)</span>'
-      : '<span class="badge badge-saida">SAÍDA (-)</span>';
+    let tipoBadge = '<span class="badge badge-saida">SAÍDA (-)</span>';
+    if (mov.tipo === 'ENTRADA') {
+      tipoBadge = '<span class="badge badge-entrada">ENTRADA (+)</span>';
+    } else if (mov.tipo === 'AJUSTE_INVENTARIO') {
+      tipoBadge = '<span class="badge badge-baixo">AJUSTE INV.</span>';
+    }
+
+    const loteVal = [
+      mov.lote ? `Lote: ${mov.lote}` : '',
+      mov.validade ? `Val: ${formatarDataValidade(mov.validade)}` : ''
+    ].filter(Boolean).join(' • ') || '-';
 
     const podeEstornarLinha = podeEstornar && !mov.estornada && !mov.ehEstorno;
     const botaoEstornar = podeEstornarLinha
@@ -351,6 +532,8 @@ function renderizarMovimentacoes() {
         <td><strong>${escaparHTML(mov.codigo)}</strong></td>
         <td>${escaparHTML(mov.nomeMaterial)}</td>
         <td><strong>${mov.quantidade} ${escaparHTML(mov.unidade)}</strong></td>
+        <td>${formatarMoeda(mov.valorUnitario)}</td>
+        <td>${escaparHTML(loteVal)}</td>
         <td>${escaparHTML(mov.origemDestino || '-')}</td>
         <td>${escaparHTML(mov.responsavel)}</td>
         <td>${escaparHTML(mov.documento)}</td>
@@ -371,10 +554,12 @@ function atualizarInterface() {
   atualizarKPIs();
   atualizarSelectMateriais();
   renderizarEstoque();
+  renderizarCautelas();
   renderizarMovimentacoes();
   renderizarFuncionarios();
 }
 
+// Cadastro de Material
 formMaterial.addEventListener('submit', (e) => {
   e.preventDefault();
 
@@ -383,29 +568,32 @@ formMaterial.addEventListener('submit', (e) => {
   const nome = document.getElementById('mat-nome').value.trim();
   const minimo = parseInt(document.getElementById('mat-minimo').value, 10);
   const local = document.getElementById('mat-local').value.trim();
+  const retornavel = document.getElementById('mat-retornavel').checked;
 
   if (!codigo || !nome || isNaN(minimo) || minimo < 0) {
     mostrarMensagem('Preencha os campos obrigatórios corretamente.', true);
     return;
   }
 
-  const codigoExiste = materiais.some(m => m.codigo === codigo);
-  if (codigoExiste) {
+  if (materiais.some(m => m.codigo === codigo)) {
     mostrarMensagem(`O código "${codigo}" já está cadastrado.`, true);
     return;
   }
 
-  const novoMaterial = {
+  materiais.push({
     id: Date.now().toString(),
     codigo,
     nome,
     unidade,
     minimo,
     local,
-    saldo: 0
-  };
+    saldo: 0,
+    custoMedio: 0,
+    lote: '',
+    validade: '',
+    retornavel
+  });
 
-  materiais.push(novoMaterial);
   salvarDados();
   atualizarInterface();
   formMaterial.reset();
@@ -413,6 +601,7 @@ formMaterial.addEventListener('submit', (e) => {
   mostrarMensagem(`Material ${codigo} cadastrado com sucesso!`);
 });
 
+// Edição de Material
 window.abrirModalEdicao = function(id) {
   const material = materiais.find(m => m.id === id);
   if (!material) return;
@@ -423,6 +612,9 @@ window.abrirModalEdicao = function(id) {
   document.getElementById('edit-nome').value = material.nome;
   document.getElementById('edit-minimo').value = material.minimo;
   document.getElementById('edit-local').value = material.local || '';
+  document.getElementById('edit-lote').value = material.lote || '';
+  document.getElementById('edit-validade').value = material.validade || '';
+  document.getElementById('edit-retornavel').checked = Boolean(material.retornavel);
 
   modalEditar.classList.remove('hidden');
 };
@@ -433,11 +625,8 @@ function fecharModalEdicao() {
 }
 
 btnCancelarEdicao.addEventListener('click', fecharModalEdicao);
-
 modalEditar.addEventListener('click', (e) => {
-  if (e.target === modalEditar) {
-    fecharModalEdicao();
-  }
+  if (e.target === modalEditar) fecharModalEdicao();
 });
 
 formEditarMaterial.addEventListener('submit', (e) => {
@@ -448,6 +637,9 @@ formEditarMaterial.addEventListener('submit', (e) => {
   const unidade = document.getElementById('edit-unidade').value;
   const minimo = parseInt(document.getElementById('edit-minimo').value, 10);
   const local = document.getElementById('edit-local').value.trim();
+  const lote = document.getElementById('edit-lote').value.trim();
+  const validade = document.getElementById('edit-validade').value;
+  const retornavel = document.getElementById('edit-retornavel').checked;
 
   if (!nome || isNaN(minimo) || minimo < 0) {
     mostrarMensagem('Informe uma descrição válida e estoque mínimo maior ou igual a 0.', true);
@@ -455,15 +647,15 @@ formEditarMaterial.addEventListener('submit', (e) => {
   }
 
   const material = materiais.find(m => m.id === id);
-  if (!material) {
-    mostrarMensagem('Material não encontrado.', true);
-    return;
-  }
+  if (!material) return;
 
   material.nome = nome;
   material.unidade = unidade;
   material.minimo = minimo;
   material.local = local;
+  material.lote = lote;
+  material.validade = validade;
+  material.retornavel = retornavel;
 
   salvarDados();
   atualizarInterface();
@@ -476,6 +668,7 @@ function formatarDataHoraAtual() {
   return agora.toLocaleDateString('pt-BR') + ' ' + agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 }
 
+// Registro de Movimentação (Entrada, Saída, Custo Médio, Lote/Validade e Cautela)
 formMovimentacao.addEventListener('submit', (e) => {
   e.preventDefault();
 
@@ -487,6 +680,9 @@ formMovimentacao.addEventListener('submit', (e) => {
   const materialId = selectMaterial.value;
   const tipo = selectTipoMov.value;
   const quantidade = parseInt(document.getElementById('mov-quantidade').value, 10);
+  const valorUnitRaw = parseFloat(document.getElementById('mov-valor-unit').value);
+  const lote = document.getElementById('mov-lote').value.trim();
+  const validade = document.getElementById('mov-validade').value;
   const origemDestino = inputOrigemDestino.value.trim();
   const responsavel = inputResponsavel.value.trim();
   const documento = document.getElementById('mov-documento').value.trim();
@@ -498,20 +694,46 @@ formMovimentacao.addEventListener('submit', (e) => {
   }
 
   const material = materiais.find(m => m.id === materialId);
-  if (!material) {
-    mostrarMensagem('Material não encontrado.', true);
-    return;
-  }
+  if (!material) return;
 
   if (tipo === 'SAIDA' && quantidade > material.saldo) {
     mostrarMensagem(`Saldo insuficiente! Disponível: ${material.saldo} ${material.unidade}.`, true);
     return;
   }
 
+  let valorUnitarioMov = material.custoMedio || 0;
+
   if (tipo === 'ENTRADA') {
-    material.saldo += quantidade;
+    const custoEntrada = !isNaN(valorUnitRaw) && valorUnitRaw >= 0 ? valorUnitRaw : (material.custoMedio || 0);
+    valorUnitarioMov = custoEntrada;
+
+    const novoSaldo = material.saldo + quantidade;
+    const valorAnterior = material.saldo * (material.custoMedio || 0);
+    const valorNovo = quantidade * custoEntrada;
+    material.custoMedio = novoSaldo > 0 ? (valorAnterior + valorNovo) / novoSaldo : custoEntrada;
+    material.saldo = novoSaldo;
+
+    if (lote) material.lote = lote;
+    if (validade) material.validade = validade;
   } else {
     material.saldo -= quantidade;
+
+    if (material.retornavel) {
+      cautelas.unshift({
+        id: Date.now().toString(),
+        dataRetirada: formatarDataHoraAtual(),
+        materialId: material.id,
+        codigo: material.codigo,
+        nomeMaterial: material.nome,
+        unidade: material.unidade,
+        quantidade,
+        responsavel,
+        setor: origemDestino,
+        documento,
+        status: 'EMPRESTADO',
+        dataDevolucao: ''
+      });
+    }
   }
 
   const novaMovimentacao = {
@@ -523,6 +745,9 @@ formMovimentacao.addEventListener('submit', (e) => {
     nomeMaterial: material.nome,
     unidade: material.unidade,
     quantidade,
+    valorUnitario: valorUnitarioMov,
+    lote: tipo === 'ENTRADA' ? (lote || material.lote || '') : (material.lote || ''),
+    validade: tipo === 'ENTRADA' ? (validade || material.validade || '') : (material.validade || ''),
     origemDestino,
     responsavel,
     documento,
@@ -538,7 +763,84 @@ formMovimentacao.addEventListener('submit', (e) => {
   mostrarMensagem(`${tipo === 'ENTRADA' ? 'Entrada' : 'Saída'} registrada com sucesso!`);
 });
 
-// Estornar movimentação (somente ADMIN)
+// Inventário Físico / Contagem Cíclica
+btnAbrirInventario.addEventListener('click', () => {
+  if (!isAdmin()) {
+    mostrarMensagem('Apenas administradores podem lançar ajustes de inventário.', true);
+    return;
+  }
+  preencherSelectComMateriais(selectInvMaterial);
+  inputInvSaldoSistema.value = '';
+  inputInvContagemFisica.value = '';
+  modalInventario.classList.remove('hidden');
+});
+
+selectInvMaterial.addEventListener('change', () => {
+  const mat = materiais.find(m => m.id === selectInvMaterial.value);
+  inputInvSaldoSistema.value = mat ? `${mat.saldo} ${mat.unidade}` : '';
+});
+
+function fecharModalInventario() {
+  modalInventario.classList.add('hidden');
+  formInventario.reset();
+}
+
+btnCancelarInventario.addEventListener('click', fecharModalInventario);
+modalInventario.addEventListener('click', (e) => {
+  if (e.target === modalInventario) fecharModalInventario();
+});
+
+formInventario.addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (!isAdmin()) {
+    mostrarMensagem('Apenas administradores podem confirmar ajustes de inventário.', true);
+    return;
+  }
+
+  const mat = materiais.find(m => m.id === selectInvMaterial.value);
+  const contagem = parseInt(inputInvContagemFisica.value, 10);
+  const justificativa = document.getElementById('inv-justificativa').value.trim();
+
+  if (!mat || isNaN(contagem) || contagem < 0 || !justificativa) {
+    mostrarMensagem('Preencha todos os campos do inventário.', true);
+    return;
+  }
+
+  const diferenca = contagem - mat.saldo;
+  if (diferenca === 0) {
+    mostrarMensagem('Contagem igual ao saldo atual. Nenhum ajuste necessário.');
+    fecharModalInventario();
+    return;
+  }
+
+  mat.saldo = contagem;
+
+  movimentacoes.unshift({
+    id: Date.now().toString(),
+    dataHora: formatarDataHoraAtual(),
+    tipo: 'AJUSTE_INVENTARIO',
+    materialId: mat.id,
+    codigo: mat.codigo,
+    nomeMaterial: mat.nome,
+    unidade: mat.unidade,
+    quantidade: Math.abs(diferenca),
+    valorUnitario: mat.custoMedio || 0,
+    lote: mat.lote || '',
+    validade: mat.validade || '',
+    origemDestino: diferenca > 0 ? 'Sobra de Inventário' : 'Falta de Inventário',
+    responsavel: usuarioLogado.nome,
+    documento: `INV-${new Date().toISOString().slice(0, 10)}`,
+    registradoPor: `${usuarioLogado.nome} (${usuarioLogado.matricula})`,
+    obs: `${diferenca > 0 ? '+' : '-'}${Math.abs(diferenca)} ${mat.unidade} • ${justificativa}`
+  });
+
+  salvarDados();
+  atualizarInterface();
+  fecharModalInventario();
+  mostrarMensagem('Ajuste de inventário registrado!');
+});
+
+// Estorno auditável
 window.estornarMovimentacao = function(movId) {
   if (!isAdmin()) {
     mostrarMensagem('Apenas administradores podem estornar movimentações.', true);
@@ -555,11 +857,11 @@ window.estornarMovimentacao = function(movId) {
   }
 
   if (mov.tipo === 'ENTRADA' && material.saldo < mov.quantidade) {
-    mostrarMensagem(`Não é possível estornar: o saldo atual (${material.saldo} ${material.unidade}) é menor que a entrada original.`, true);
+    mostrarMensagem(`Não é possível estornar: saldo atual (${material.saldo} ${material.unidade}) menor que a entrada.`, true);
     return;
   }
 
-  if (!confirm(`Confirmar estorno da ${mov.tipo} de ${mov.quantidade} ${mov.unidade} de "${mov.nomeMaterial}" (Doc: ${mov.documento})?`)) {
+  if (!confirm(`Confirmar estorno de ${mov.quantidade} ${mov.unidade} de "${mov.nomeMaterial}" (Doc: ${mov.documento})?`)) {
     return;
   }
 
@@ -567,7 +869,7 @@ window.estornarMovimentacao = function(movId) {
   if (tipoInverso === 'ENTRADA') {
     material.saldo += mov.quantidade;
   } else {
-    material.saldo -= mov.quantidade;
+    material.saldo = Math.max(0, material.saldo - mov.quantidade);
   }
 
   mov.estornada = true;
@@ -581,6 +883,9 @@ window.estornarMovimentacao = function(movId) {
     nomeMaterial: material.nome,
     unidade: material.unidade,
     quantidade: mov.quantidade,
+    valorUnitario: mov.valorUnitario || material.custoMedio || 0,
+    lote: mov.lote || '',
+    validade: mov.validade || '',
     origemDestino: mov.origemDestino || '-',
     responsavel: mov.responsavel,
     documento: `EST-${mov.documento}`,
@@ -594,7 +899,7 @@ window.estornarMovimentacao = function(movId) {
   mostrarMensagem('Movimentação estornada e saldo ajustado!');
 };
 
-// Interface estruturada da Guia / Recibo de Movimentação
+// Recibo / Guia imprimível
 window.abrirComprovante = function(movId) {
   const mov = movimentacoes.find(m => m.id === movId);
   if (!mov) return;
@@ -604,15 +909,19 @@ window.abrirComprovante = function(movId) {
   const protocolo = `ALM-${mov.id.slice(-6)}`;
 
   const isEntrada = mov.tipo === 'ENTRADA';
-  const tituloGuia = isEntrada ? 'Guia de Entrada de Material' : 'Guia de Retirada / Saída';
+  const tituloGuia = isEntrada ? 'Guia de Entrada de Material' : 'Guia de Retirada / Movimentação';
   const badgeClass = isEntrada ? 'recibo-tag-entrada' : 'recibo-tag-saida';
-  const badgeTexto = isEntrada ? 'ENTRADA (+)' : 'SAÍDA (-)';
+  const badgeTexto = mov.tipo;
   const badgeEstorno = mov.estornada
-    ? '<span class="recibo-tag recibo-tag-estorno">MOVIMENTAÇÃO ESTORNADA</span>'
-    : (mov.ehEstorno ? '<span class="recibo-tag recibo-tag-estorno">LANÇAMENTO DE ESTORNO</span>' : '');
+    ? '<span class="recibo-tag recibo-tag-estorno">ESTORNADA</span>'
+    : (mov.ehEstorno ? '<span class="recibo-tag recibo-tag-estorno">ESTORNO</span>' : '');
 
-  const labelLocal = isEntrada ? 'Fornecedor / Origem' : 'Destinatário / Setor';
-  const labelPessoa = isEntrada ? 'Conferente / Entregador' : 'Solicitante / Recebedor';
+  const loteVal = [
+    mov.lote ? `Lote: ${mov.lote}` : '',
+    mov.validade ? `Validade: ${formatarDataValidade(mov.validade)}` : ''
+  ].filter(Boolean).join(' • ') || 'Não informado';
+
+  const valorTotalGuia = (mov.quantidade || 0) * (mov.valorUnitario || 0);
 
   conteudoComprovante.innerHTML = `
     <div class="recibo-documento">
@@ -622,7 +931,7 @@ window.abrirComprovante = function(movId) {
           <small>Controle de Almoxarifado • Protocolo #${escaparHTML(protocolo)}</small>
         </div>
         <div class="recibo-protocolo">
-          <span class="recibo-tag ${badgeClass}">${badgeTexto}</span>
+          <span class="recibo-tag ${badgeClass}">${escaparHTML(badgeTexto)}</span>
           ${badgeEstorno}
         </div>
       </div>
@@ -630,39 +939,48 @@ window.abrirComprovante = function(movId) {
       <div class="recibo-corpo">
         <div class="recibo-grid">
           <div class="recibo-campo">
-            <span>Data e Hora do Registro</span>
+            <span>Data e Hora</span>
             <strong>${escaparHTML(mov.dataHora)}</strong>
           </div>
           <div class="recibo-campo">
-            <span>Documento de Referência (NF / Req)</span>
+            <span>Documento (NF / Req)</span>
             <strong>${escaparHTML(mov.documento)}</strong>
           </div>
 
           <div class="recibo-campo full">
-            <span>Material Movimentado</span>
+            <span>Material</span>
             <strong>${escaparHTML(mov.codigo)} — ${escaparHTML(mov.nomeMaterial)}</strong>
           </div>
 
           <div class="recibo-campo recibo-destaque-qtd">
-            <span>Quantidade Movimentada</span>
+            <span>Quantidade</span>
             <strong>${mov.quantidade} ${escaparHTML(mov.unidade)}</strong>
           </div>
           <div class="recibo-campo">
-            <span>Endereço / Localização no Estoque</span>
+            <span>Valor Estimado (Unit. ${formatarMoeda(mov.valorUnitario)})</span>
+            <strong>${formatarMoeda(valorTotalGuia)}</strong>
+          </div>
+
+          <div class="recibo-campo">
+            <span>Lote / Validade</span>
+            <strong>${escaparHTML(loteVal)}</strong>
+          </div>
+          <div class="recibo-campo">
+            <span>Localização</span>
             <strong>${escaparHTML(localFisico)}</strong>
           </div>
 
           <div class="recibo-campo">
-            <span>${labelLocal}</span>
+            <span>Origem / Destino</span>
             <strong>${escaparHTML(mov.origemDestino || '-')}</strong>
           </div>
           <div class="recibo-campo">
-            <span>${labelPessoa}</span>
+            <span>Responsável</span>
             <strong>${escaparHTML(mov.responsavel)}</strong>
           </div>
 
           <div class="recibo-campo full">
-            <span>Observações / Notas de Conferência</span>
+            <span>Observações</span>
             <strong>${escaparHTML(mov.obs || 'Sem observações adicionais.')}</strong>
           </div>
         </div>
@@ -674,7 +992,7 @@ window.abrirComprovante = function(movId) {
           </div>
           <div class="recibo-assinatura-box">
             <strong>${escaparHTML(mov.responsavel)}</strong>
-            <small>${labelPessoa}</small>
+            <small>Solicitante / Conferente</small>
           </div>
         </div>
       </div>
@@ -695,14 +1013,11 @@ function fecharModalComprovante() {
 
 btnFecharComprovante.addEventListener('click', fecharModalComprovante);
 btnImprimirComprovante.addEventListener('click', () => window.print());
-
 modalComprovante.addEventListener('click', (e) => {
-  if (e.target === modalComprovante) {
-    fecharModalComprovante();
-  }
+  if (e.target === modalComprovante) fecharModalComprovante();
 });
 
-// Excluir material (somente ADMIN e com saldo igual a 0)
+// Excluir material
 window.excluirMaterial = function(id) {
   if (!isAdmin()) {
     mostrarMensagem('Apenas usuários com perfil ADMIN podem excluir materiais.', true);
@@ -713,7 +1028,7 @@ window.excluirMaterial = function(id) {
   if (!material) return;
 
   if (material.saldo > 0) {
-    mostrarMensagem('Não é possível excluir um item com saldo em estoque. Dê saída antes.', true);
+    mostrarMensagem('Não é possível excluir um item com saldo em estoque.', true);
     return;
   }
 
@@ -725,13 +1040,14 @@ window.excluirMaterial = function(id) {
   }
 };
 
-// Filtros em tempo real
+// Filtros
 buscaEstoque.addEventListener('input', renderizarEstoque);
 filtroStatusEstoque.addEventListener('change', renderizarEstoque);
+filtroCautela.addEventListener('change', renderizarCautelas);
 filtroTipoMov.addEventListener('change', renderizarMovimentacoes);
 buscaMov.addEventListener('input', renderizarMovimentacoes);
 
-// Helper para ajustar largura automática das colunas no Excel
+// Exportação Excel (.xlsx) em 3 abas
 function ajustarLarguraColunas(ws, linhas) {
   const colWidths = linhas[0].map((_, colIndex) => {
     const maxLen = linhas.reduce((max, row) => {
@@ -743,10 +1059,9 @@ function ajustarLarguraColunas(ws, linhas) {
   ws['!cols'] = colWidths;
 }
 
-// Exportação completa direta para Excel (.xlsx) com 3 abas
 btnExcelCompleto.addEventListener('click', () => {
   if (typeof XLSX === 'undefined') {
-    mostrarMensagem('Biblioteca Excel ainda carregando. Verifique sua conexão e tente novamente.', true);
+    mostrarMensagem('Biblioteca Excel ainda carregando. Tente novamente.', true);
     return;
   }
 
@@ -754,13 +1069,11 @@ btnExcelCompleto.addEventListener('click', () => {
   const dataEmissao = formatarDataHoraAtual();
   const dataArquivo = new Date().toISOString().slice(0, 10);
 
-  // ABA 1: Resumo & Indicadores
   const totalItens = materiais.length;
   const totalUnidades = materiais.reduce((acc, m) => acc + m.saldo, 0);
+  const valorTotalEstoque = materiais.reduce((acc, m) => acc + (m.saldo * (m.custoMedio || 0)), 0);
   const itensCriticos = materiais.filter(m => m.saldo <= m.minimo && m.saldo > 0).length;
   const itensZerados = materiais.filter(m => m.saldo === 0).length;
-  const totalEntradas = movimentacoes.filter(m => m.tipo === 'ENTRADA' && !m.estornada).length;
-  const totalSaidas = movimentacoes.filter(m => m.tipo === 'SAIDA' && !m.estornada).length;
 
   const dadosResumo = [
     ['RELATÓRIO GERENCIAL DE ALMOXARIFADO', ''],
@@ -769,39 +1082,45 @@ btnExcelCompleto.addEventListener('click', () => {
     ['', ''],
     ['INDICADOR', 'VALOR'],
     ['Total de Materiais Cadastrados', totalItens],
-    ['Total de Unidades Físicas em Estoque', totalUnidades],
-    ['Itens em Ponto de Reposição (Críticos)', itensCriticos],
-    ['Itens com Saldo Zerado', itensZerados],
-    ['Entradas Ativas Registradas', totalEntradas],
-    ['Saídas Ativas Registradas', totalSaidas],
-    ['Total Geral no Histórico (incl. estornos)', movimentacoes.length]
+    ['Total de Unidades em Estoque', totalUnidades],
+    ['Valor Total em Estoque (R$)', Number(valorTotalEstoque.toFixed(2))],
+    ['Itens em Ponto de Reposição', itensCriticos],
+    ['Itens Zerados', itensZerados],
+    ['Cautelas em Aberto', cautelas.filter(c => c.status === 'EMPRESTADO').length],
+    ['Total de Movimentações', movimentacoes.length]
   ];
   const wsResumo = XLSX.utils.aoa_to_sheet(dadosResumo);
   ajustarLarguraColunas(wsResumo, dadosResumo);
   XLSX.utils.book_append_sheet(wb, wsResumo, 'Resumo');
 
-  // ABA 2: Posição Atual de Estoque
   const cabecalhoEstoque = [
-    'Código / SKU',
-    'Descrição do Material',
+    'Código',
+    'Material',
     'Localização',
+    'Lote',
+    'Validade',
+    'Retornável',
     'Unidade',
-    'Estoque Mínimo',
+    'Mínimo',
     'Saldo Atual',
-    'Diferença p/ Mínimo',
-    'Status de Reposição'
+    'Custo Médio (R$)',
+    'Valor Total (R$)',
+    'Status'
   ];
   const linhasEstoque = materiais.map(mat => {
     const status = mat.saldo === 0 ? 'ZERADO' : (mat.saldo <= mat.minimo ? 'REPOR ESTOQUE' : 'NORMAL');
-    const diferenca = mat.saldo - mat.minimo;
     return [
       mat.codigo,
       mat.nome,
       mat.local || '-',
+      mat.lote || '-',
+      mat.validade ? formatarDataValidade(mat.validade) : '-',
+      mat.retornavel ? 'SIM' : 'NÃO',
       mat.unidade,
       mat.minimo,
       mat.saldo,
-      diferenca,
+      Number((mat.custoMedio || 0).toFixed(2)),
+      Number((mat.saldo * (mat.custoMedio || 0)).toFixed(2)),
       status
     ];
   });
@@ -810,26 +1129,26 @@ btnExcelCompleto.addEventListener('click', () => {
   ajustarLarguraColunas(wsEstoque, tabelaDadosEstoque);
   XLSX.utils.book_append_sheet(wb, wsEstoque, 'Posicao_Estoque');
 
-  // ABA 3: Histórico de Movimentações
   const cabecalhoMov = [
     'Protocolo',
     'Data / Hora',
     'Operação',
-    'Código / SKU',
+    'Código',
     'Material',
     'Quantidade',
     'Unidade',
+    'Valor Unit. (R$)',
+    'Lote',
+    'Validade',
     'Origem / Destino',
     'Responsável',
-    'Documento (NF / Req)',
+    'Documento',
     'Registrado Por',
     'Situação',
     'Observação'
   ];
   const linhasMov = movimentacoes.map(mov => {
-    const situacao = mov.estornada
-      ? 'ESTORNADA'
-      : (mov.ehEstorno ? 'ESTORNO' : 'ATIVA');
+    const situacao = mov.estornada ? 'ESTORNADA' : (mov.ehEstorno ? 'ESTORNO' : 'ATIVA');
     return [
       `ALM-${mov.id.slice(-6)}`,
       mov.dataHora,
@@ -838,6 +1157,9 @@ btnExcelCompleto.addEventListener('click', () => {
       mov.nomeMaterial,
       mov.quantidade,
       mov.unidade,
+      Number((mov.valorUnitario || 0).toFixed(2)),
+      mov.lote || '-',
+      mov.validade ? formatarDataValidade(mov.validade) : '-',
       mov.origemDestino || '-',
       mov.responsavel,
       mov.documento,
@@ -851,16 +1173,17 @@ btnExcelCompleto.addEventListener('click', () => {
   ajustarLarguraColunas(wsMov, tabelaDadosMov);
   XLSX.utils.book_append_sheet(wb, wsMov, 'Historico_Movimentacoes');
 
-  // Baixa o arquivo Excel real (.xlsx)
   XLSX.writeFile(wb, `controle-almoxarifado-${dataArquivo}.xlsx`);
   mostrarMensagem('Planilha Excel (.xlsx) exportada com 3 abas!');
 });
 
+// Backup e Restauração JSON
 btnExportar.addEventListener('click', () => {
   const dados = {
     exportadoEm: new Date().toISOString(),
     materiais,
     movimentacoes,
+    cautelas,
     funcionarios
   };
   const blob = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' });
@@ -886,6 +1209,7 @@ inputImportar.addEventListener('change', (e) => {
       }
       materiais = dados.materiais;
       movimentacoes = dados.movimentacoes;
+      cautelas = Array.isArray(dados.cautelas) ? dados.cautelas : [];
       if (Array.isArray(dados.funcionarios) && dados.funcionarios.length > 0) {
         funcionarios = dados.funcionarios;
       }
